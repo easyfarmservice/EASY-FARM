@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
-import { isResendConfigured } from '@/lib/resend';
+import { isResendConfigured, getResendApiKey } from '@/lib/resend';
 
 export async function GET() {
   const configured = isResendConfigured();
-  const apiKey = process.env.RESEND_API_KEY || '';
+  const apiKey = getResendApiKey();
 
   const maskedKey = apiKey.length > 8
     ? `${apiKey.slice(0, 5)}...${apiKey.slice(-4)}`

@@ -103,7 +103,7 @@ export default function MapsTestPage() {
     if ((window as any).google?.maps) {
       testGoogleServices();
     } else {
-      const scriptId = 'google-maps-test-script';
+      const scriptId = 'google-maps-js-sdk';
       let script = document.getElementById(scriptId) as HTMLScriptElement | null;
       if (!script) {
         script = document.createElement('script');

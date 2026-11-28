@@ -1,6 +1,6 @@
 import { Resend } from 'resend';
 
-export const getResendApiKey = () => process.env.RESEND_API_KEY || '';
+export const getResendApiKey = () => process.env.RESEND_API_KEY?.trim() || '';
 
 export const getResendFromEmail = () => {
   const envFrom = process.env.RESEND_FROM_EMAIL?.trim();
