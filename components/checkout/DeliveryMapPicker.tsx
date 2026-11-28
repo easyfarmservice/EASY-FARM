@@ -413,6 +413,12 @@ export function DeliveryMapPicker({
       const googleApiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY;
       let gMaps: any = null;
 
+      if (typeof window !== 'undefined') {
+        (window as any).gm_authFailure = () => {
+          console.warn('Google Maps authentication notice: check HTTP referrers and API enablement in Cloud Console.');
+        };
+      }
+
       if (googleApiKey) {
         try {
           if ((window as any).google?.maps) {
