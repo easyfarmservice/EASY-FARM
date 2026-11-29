@@ -31,7 +31,6 @@ export function AnimatedSplashScreen({ onFinish }: AnimatedSplashScreenProps) {
   const taglineFlashOpacity = useRef(new Animated.Value(0)).current; // Flashes below logo
   const taglineScale = useRef(new Animated.Value(0.9)).current;
   const taglineGlow = useRef(new Animated.Value(0)).current; // White glow pulse
-  const pillOpacity = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     // ── STEP 1: Logo & White Flash Burst ──
@@ -114,13 +113,6 @@ export function AnimatedSplashScreen({ onFinish }: AnimatedSplashScreenProps) {
             }),
           ]),
         ]),
-
-        // Pill badge fade in
-        Animated.timing(pillOpacity, {
-          toValue: 1,
-          duration: 350,
-          useNativeDriver: true,
-        }),
       ]).start(() => {
         // ── STEP 3: Reveal App ──
         setTimeout(() => {
@@ -135,7 +127,7 @@ export function AnimatedSplashScreen({ onFinish }: AnimatedSplashScreenProps) {
         }, 1100);
       });
     });
-  }, [logoOpacity, logoScale, onFinish, pillOpacity, screenOpacity, taglineFlashOpacity, taglineGlow, taglineScale, titleOpacity, titleTranslateY, whiteFlash, whiteRingOpacity, whiteRingScale]);
+  }, [logoOpacity, logoScale, onFinish, screenOpacity, taglineFlashOpacity, taglineGlow, taglineScale, titleOpacity, titleTranslateY, whiteFlash, whiteRingOpacity, whiteRingScale]);
 
   return (
     <Animated.View style={[styles.container, { opacity: screenOpacity }]}>
@@ -206,11 +198,6 @@ export function AnimatedSplashScreen({ onFinish }: AnimatedSplashScreenProps) {
               ]}
             />
             <Text style={styles.brandTagline}>Freshness, Delivered Differently</Text>
-          </Animated.View>
-
-          {/* Subtitle Pill Badge */}
-          <Animated.View style={[styles.pillBadge, { opacity: pillOpacity }]}>
-            <Text style={styles.pillText}>Harvest to Home in 12 Hours</Text>
           </Animated.View>
         </View>
 
@@ -320,21 +307,6 @@ const styles = StyleSheet.create({
     textShadowColor: 'rgba(255, 255, 255, 0.9)',
     textShadowOffset: { width: 0, height: 0 },
     textShadowRadius: 12,
-  },
-  pillBadge: {
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.3)',
-    paddingVertical: 5,
-    paddingHorizontal: 14,
-    borderRadius: 20,
-    marginTop: 16,
-  },
-  pillText: {
-    color: '#a7f3d0', // Light emerald 200
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.5,
   },
   whiteFlashOverlay: {
     ...(StyleSheet.absoluteFill as object),
