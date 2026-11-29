@@ -33,6 +33,7 @@ import {
   resolveImageUrl,
   NetQuantityOption,
 } from '../services/productService';
+import { getNextDeliverySunday } from '../constants/delivery';
 
 const { width } = Dimensions.get('window');
 
@@ -90,6 +91,17 @@ export function CustomBoxBuilderModal({
   const [activeNetQuantities, setActiveNetQuantities] = useState<Record<string, string>>({});
   const [selectedCat, setSelectedCat] = useState<string>('All');
   const [search, setSearch] = useState<string>('');
+
+  // Dynamic next Sunday date for item delivery promise tagline (auto-advances each week)
+  const nextSundayLabel = useMemo(() => {
+    try {
+      const { date } = getNextDeliverySunday();
+      const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+      return `${date.getDate()} ${months[date.getMonth()]}`;
+    } catch {
+      return '';
+    }
+  }, []);
 
   const minItems = 4;
   const selectedCropIds = Object.keys(packCounts).filter((id) => (packCounts[id] || 0) > 0);
@@ -563,7 +575,9 @@ export function CustomBoxBuilderModal({
 
                   {/* Card Bottom: Add or Stepper */}
                   <View style={styles.cropActionRow}>
-                    <Text style={styles.deliveryPromiseText}>• Sunday Harvest Delivery</Text>
+                    <Text style={styles.deliveryPromiseText} numberOfLines={1}>
+                      • Sunday{nextSundayLabel ? `, ${nextSundayLabel}` : ''} Harvest Delivery
+                    </Text>
 
                     {count === 0 ? (
                       <TouchableOpacity
@@ -1035,6 +1049,8 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: '#047857',
     fontWeight: '700',
+    flex: 1,
+    marginRight: 6,
   },
   addBtn: {
     flexDirection: 'row',
