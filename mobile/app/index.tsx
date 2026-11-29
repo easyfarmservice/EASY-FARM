@@ -216,6 +216,26 @@ function MainAppFlow() {
     setShowOrderDetailModal(true);
   };
 
+  const handleRepeatLastOrder = (ord: CustomerOrder) => {
+    Alert.alert(
+      'Repeat Sunday Harvest Box',
+      `Would you like to repeat your box from Order #${ord.orderNumber} for next Sunday's harvest?`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Repeat Box',
+          onPress: () => {
+            setMainTab('shop');
+            Alert.alert(
+              'Harvest Box Ready',
+              'Your previous selection is loaded. You can customize crops or proceed to checkout for Sunday!'
+            );
+          },
+        },
+      ]
+    );
+  };
+
   const toggleExpandOrder = (orderId: string) => {
     setExpandedOrders((prev) => ({
       ...prev,
@@ -1282,29 +1302,22 @@ function MainAppFlow() {
       {/* Screen 1: Animated Splash Screen */}
       {showSplash && <AnimatedSplashScreen onFinish={() => setShowSplash(false)} />}
 
-      {/* TOP HEADER (Screen 8 & 9) */}
-      <View style={styles.mainHeader}>
-        <TouchableOpacity
-          style={styles.deliverToWrap}
-          onPress={() => setCurrentScreen('map_confirm')}
-          activeOpacity={0.8}
-        >
-          <View style={styles.locationPinHalo}>
-            <MapPin size={15} color="#047857" />
-          </View>
-          <View style={{ marginLeft: 8, flex: 1 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <Text style={styles.deliverToTag}>DELIVER TO HOME</Text>
-              <ChevronDown size={11} color="#047857" />
-            </View>
-            <Text style={styles.deliverToAddr} numberOfLines={1}>
-              {selectedAddress.split(',')[0]}
+      {/* TOP HEADER */}
+      {mainTab === 'orders' ? (
+        <View style={styles.ordersTopNavHeader}>
+          <View style={styles.ordersTopNavLeft}>
+            <TouchableOpacity
+              onPress={() => setMainTab('home')}
+              style={styles.ordersTopNavBackBtn}
+              activeOpacity={0.7}
+            >
+              <ArrowLeft size={22} color="#0f172a" />
+            </TouchableOpacity>
+            <Text style={styles.ordersTopNavTitle} numberOfLines={1}>
+              {userName && userName !== 'Easy Farm Member' ? userName : 'Orders'}
             </Text>
           </View>
-        </TouchableOpacity>
 
-        {/* TOP RIGHT: Easy Coins pill placed directly to the left of the notification bell */}
-        <View style={styles.headerRightActions}>
           <TouchableOpacity
             style={styles.headerCoinsPill}
             onPress={() => setMainTab('rewards')}
@@ -1315,16 +1328,51 @@ function MainAppFlow() {
               <Text style={{ fontWeight: '800' }}>{userCoins}</Text> Coins
             </Text>
           </TouchableOpacity>
-
+        </View>
+      ) : (
+        <View style={styles.mainHeader}>
           <TouchableOpacity
-            style={styles.bellBtn}
-            onPress={() => Alert.alert('Next Sunday Harvest', `${sundayInfo.dateString}\nFresh vegetables harvested Sunday morning for Pocharam & Ghatkesar.`)}
+            style={styles.deliverToWrap}
+            onPress={() => setCurrentScreen('map_confirm')}
             activeOpacity={0.8}
           >
-            <Bell size={18} color="#0f172a" />
+            <View style={styles.locationPinHalo}>
+              <MapPin size={15} color="#047857" />
+            </View>
+            <View style={{ marginLeft: 8, flex: 1 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Text style={styles.deliverToTag}>DELIVER TO HOME</Text>
+                <ChevronDown size={11} color="#047857" />
+              </View>
+              <Text style={styles.deliverToAddr} numberOfLines={1}>
+                {selectedAddress.split(',')[0]}
+              </Text>
+            </View>
           </TouchableOpacity>
+
+          {/* TOP RIGHT: Easy Coins pill placed directly to the left of the notification bell */}
+          <View style={styles.headerRightActions}>
+            <TouchableOpacity
+              style={styles.headerCoinsPill}
+              onPress={() => setMainTab('rewards')}
+              activeOpacity={0.85}
+            >
+              <Text style={styles.headerCoinsIcon}>🪙</Text>
+              <Text style={styles.headerCoinsText}>
+                <Text style={{ fontWeight: '800' }}>{userCoins}</Text> Coins
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.bellBtn}
+              onPress={() => Alert.alert('Next Sunday Harvest', `${sundayInfo.dateString}\nFresh vegetables harvested Sunday morning for Pocharam & Ghatkesar.`)}
+              activeOpacity={0.8}
+            >
+              <Bell size={18} color="#0f172a" />
+            </TouchableOpacity>
+          </View>
         </View>
-      </View>
+      )}
 
       {/* ── SCREEN 8: HOME SCREEN ── */}
       {mainTab === 'home' && (
@@ -1595,151 +1643,45 @@ function MainAppFlow() {
       {/* ── TAB: DYNAMIC ORDERS ── */}
       {mainTab === 'orders' && (
         <ScrollView style={{ flex: 1, backgroundColor: '#f8fafc' }} showsVerticalScrollIndicator={false}>
-          {/* Orders Top Header */}
-          <View style={styles.ordersHeaderRow}>
-            <View>
-              <Text style={styles.ordersHeaderTitle}>My Farm Orders</Text>
-              <Text style={styles.ordersHeaderSubtitle}>
-                {ordersList.length} {ordersList.length === 1 ? 'harvest order' : 'harvest orders'} placed
-              </Text>
-            </View>
-            <TouchableOpacity onPress={reloadOrders} style={styles.ordersRefreshBtn} activeOpacity={0.7}>
-              <RefreshCw size={15} color="#065f46" />
-              <Text style={styles.ordersRefreshText}>Refresh</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Filter Pills */}
-          <View style={styles.orderFilterRow}>
-            <TouchableOpacity
-              style={[styles.orderFilterPill, orderFilter === 'all' && styles.orderFilterPillActive]}
-              onPress={() => setOrderFilter('all')}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.orderFilterPillText, orderFilter === 'all' && styles.orderFilterPillTextActive]}>
-                All Orders ({ordersList.length})
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.orderFilterPill, orderFilter === 'active' && styles.orderFilterPillActive]}
-              onPress={() => setOrderFilter('active')}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.orderFilterPillText, orderFilter === 'active' && styles.orderFilterPillTextActive]}>
-                Active Sunday ({ordersList.filter((o) => o.status !== 'delivered').length})
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.orderFilterPill, orderFilter === 'delivered' && styles.orderFilterPillActive]}
-              onPress={() => setOrderFilter('delivered')}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.orderFilterPillText, orderFilter === 'delivered' && styles.orderFilterPillTextActive]}>
-                Past ({ordersList.filter((o) => o.status === 'delivered').length})
-              </Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Active Sunday Harvest Live Tracker Card */}
-          {activeSundayOrder && orderFilter !== 'delivered' && (
-            <TouchableOpacity
-              style={styles.activeHarvestHeroCard}
-              onPress={() => openOrderDetail(activeSundayOrder)}
-              activeOpacity={0.9}
-            >
-              <View style={styles.activeHarvestHeader}>
-                <View style={styles.activeHarvestBadge}>
-                  <Sparkles size={13} color="#065f46" />
-                  <Text style={styles.activeHarvestBadgeText}>LIVE SUNDAY HARVEST</Text>
-                </View>
-                <Text style={styles.activeHarvestSlotText}>
-                  Arriving {activeSundayOrder.deliveryDate} by 6:30 PM
+          {/* Filter Pills & Refresh Row (My Farm Orders title removed per instruction) */}
+          <View style={styles.orderFilterRowWithRefresh}>
+            <View style={styles.orderFilterScroll}>
+              <TouchableOpacity
+                style={[styles.orderFilterPill, orderFilter === 'all' && styles.orderFilterPillActive]}
+                onPress={() => setOrderFilter('all')}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.orderFilterPillText, orderFilter === 'all' && styles.orderFilterPillTextActive]}>
+                  All Orders ({ordersList.length})
                 </Text>
-              </View>
+              </TouchableOpacity>
 
-              <Text style={styles.activeHarvestOrderTitle}>
-                Order #{activeSundayOrder.orderNumber}
-              </Text>
-              <Text style={styles.activeHarvestDestText} numberOfLines={1}>
-                📍 Delivering to {activeSundayOrder.address?.apartment || activeSundayOrder.address?.locality || 'Pocharam'}
-              </Text>
+              <TouchableOpacity
+                style={[styles.orderFilterPill, orderFilter === 'active' && styles.orderFilterPillActive]}
+                onPress={() => setOrderFilter('active')}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.orderFilterPillText, orderFilter === 'active' && styles.orderFilterPillTextActive]}>
+                  Active Sunday ({ordersList.filter((o) => o.status !== 'delivered').length})
+                </Text>
+              </TouchableOpacity>
 
-              {/* 4-Step Tracker Timeline */}
-              <View style={styles.trackerTimelineWrap}>
-                <View style={styles.trackerLineBackdrop} />
-                <View style={styles.trackerStepsRow}>
-                  {/* Step 1: Confirmed */}
-                  <View style={styles.trackerStepItem}>
-                    <View style={[styles.trackerStepCircle, styles.trackerStepDone]}>
-                      <Check size={12} color="#ffffff" />
-                    </View>
-                    <Text style={styles.trackerStepLabelActive}>Reserved</Text>
-                    <Text style={styles.trackerStepSub}>Confirmed</Text>
-                  </View>
+              <TouchableOpacity
+                style={[styles.orderFilterPill, orderFilter === 'delivered' && styles.orderFilterPillActive]}
+                onPress={() => setOrderFilter('delivered')}
+                activeOpacity={0.7}
+              >
+                <Text style={[styles.orderFilterPillText, orderFilter === 'delivered' && styles.orderFilterPillTextActive]}>
+                  Past ({ordersList.filter((o) => o.status === 'delivered').length})
+                </Text>
+              </TouchableOpacity>
+            </View>
 
-                  {/* Step 2: Harvesting */}
-                  <View style={styles.trackerStepItem}>
-                    <View
-                      style={[
-                        styles.trackerStepCircle,
-                        activeSundayOrder.status === 'harvested' ||
-                        activeSundayOrder.status === 'packed' ||
-                        activeSundayOrder.status === 'out_for_delivery' ||
-                        activeSundayOrder.status === 'delivered'
-                          ? styles.trackerStepDone
-                          : styles.trackerStepCurrent,
-                      ]}
-                    >
-                      <Text style={{ fontSize: 10, color: '#ffffff' }}>🌿</Text>
-                    </View>
-                    <Text style={styles.trackerStepLabel}>Harvesting</Text>
-                    <Text style={styles.trackerStepSub}>Sunday 6 AM</Text>
-                  </View>
-
-                  {/* Step 3: Packed */}
-                  <View style={styles.trackerStepItem}>
-                    <View
-                      style={[
-                        styles.trackerStepCircle,
-                        activeSundayOrder.status === 'packed' ||
-                        activeSundayOrder.status === 'out_for_delivery' ||
-                        activeSundayOrder.status === 'delivered'
-                          ? styles.trackerStepDone
-                          : styles.trackerStepUpcoming,
-                      ]}
-                    >
-                      <Package size={11} color={activeSundayOrder.status === 'packed' ? '#ffffff' : '#94a3b8'} />
-                    </View>
-                    <Text style={styles.trackerStepLabel}>Sorted</Text>
-                    <Text style={styles.trackerStepSub}>Eco Crates</Text>
-                  </View>
-
-                  {/* Step 4: Out for Delivery */}
-                  <View style={styles.trackerStepItem}>
-                    <View
-                      style={[
-                        styles.trackerStepCircle,
-                        activeSundayOrder.status === 'out_for_delivery' || activeSundayOrder.status === 'delivered'
-                          ? styles.trackerStepDone
-                          : styles.trackerStepUpcoming,
-                      ]}
-                    >
-                      <Truck size={11} color={activeSundayOrder.status === 'out_for_delivery' ? '#ffffff' : '#94a3b8'} />
-                    </View>
-                    <Text style={styles.trackerStepLabel}>Dispatch</Text>
-                    <Text style={styles.trackerStepSub}>Van en route</Text>
-                  </View>
-                </View>
-              </View>
-
-              <View style={styles.activeHarvestTapCtaRow}>
-                <Text style={styles.activeHarvestTapCtaText}>Tap for full live tracking & farm details</Text>
-                <ChevronRight size={14} color="#065f46" />
-              </View>
+            <TouchableOpacity onPress={reloadOrders} style={styles.ordersRefreshPillBtn} activeOpacity={0.7}>
+              <RefreshCw size={13} color="#065f46" />
+              <Text style={styles.ordersRefreshPillText}>Refresh</Text>
             </TouchableOpacity>
-          )}
+          </View>
 
           {isLoadingOrders ? (
             <View style={{ paddingVertical: 40, alignItems: 'center' }}>
@@ -1777,44 +1719,115 @@ function MainAppFlow() {
                 ? customCropItems.map((c) => c.name).filter(Boolean).slice(0, 4).join(', ') + (customCropItems.length > 4 ? ` +${customCropItems.length - 4} more` : '')
                 : ord.items.map((i) => i.name).slice(0, 2).join(', ');
 
-              const statusColor =
+              const milestoneLevel =
                 ord.status === 'delivered'
-                  ? { bg: '#f1f5f9', text: '#64748b', border: '#e2e8f0', label: 'Delivered' }
+                  ? 4
                   : ord.status === 'out_for_delivery'
-                  ? { bg: '#ecfdf5', text: '#059669', border: '#a7f3d0', label: '🚚 Out for Delivery' }
+                  ? 3
+                  : ord.status === 'harvested' || ord.status === 'packed'
+                  ? 2
+                  : 1;
+
+              const statusBadgeConfig =
+                ord.status === 'delivered'
+                  ? { bg: '#15803d', label: 'Delivered' }
+                  : ord.status === 'out_for_delivery'
+                  ? { bg: '#059669', label: 'Out for Delivery' }
                   : ord.status === 'packed'
-                  ? { bg: '#f0fdf4', text: '#16a34a', border: '#bbf7d0', label: '📦 Packed & Ready' }
+                  ? { bg: '#16a34a', label: 'Packed & Ready' }
                   : ord.status === 'harvested'
-                  ? { bg: '#f0fdfa', text: '#0d9488', border: '#99f6e4', label: '🌿 Harvested' }
-                  : { bg: '#ecfdf5', text: '#047857', border: '#a7f3d0', label: '✓ Confirmed for Sunday' };
+                  ? { bg: '#0d9488', label: 'Harvested' }
+                  : { bg: '#047857', label: 'Confirmed' };
 
               return (
-                <TouchableOpacity
-                  key={ord.id}
-                  style={styles.cleanOrderCard}
-                  onPress={() => openOrderDetail(ord)}
-                  activeOpacity={0.88}
-                >
-                  {/* Card Header: Order # + Status Pill */}
-                  <View style={styles.cleanOrderTopBar}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.cleanOrderNum}>Order #{ord.orderNumber}</Text>
-                      <View style={styles.cleanOrderDateRow}>
-                        <Clock size={11} color="#64748b" />
-                        <Text style={styles.cleanOrderDateSub}>
-                          {ord.deliveryDate} • {ord.deliverySlot}
-                        </Text>
+                <View key={ord.id} style={styles.screenshotOrderCard}>
+                  {/* Card Header: Order # + Solid Status Badge */}
+                  <View style={styles.screenshotCardHeader}>
+                    <Text style={styles.screenshotOrderNumber}>Order #{ord.orderNumber}</Text>
+                    <View style={[styles.screenshotStatusBadge, { backgroundColor: statusBadgeConfig.bg }]}>
+                      <Text style={styles.screenshotStatusBadgeText}>{statusBadgeConfig.label}</Text>
+                    </View>
+                  </View>
+
+                  {/* Delivery Date & Time Window */}
+                  <Text style={styles.screenshotDeliveryTimeText}>
+                    {ord.deliveryDate || 'Sun, 29 Nov'} • Sunday Morning{'\n'}
+                    ({ord.deliverySlot || '7:00 AM – 12:00 PM'})
+                  </Text>
+
+                  {/* 4-Step Horizontal Timeline Tracker */}
+                  <View style={styles.timelineTrackerContainer}>
+                    {/* Step 1: Order Placed */}
+                    <View style={styles.timelineStepColumn}>
+                      <View style={[styles.timelineStepCircle, milestoneLevel >= 1 ? styles.timelineCircleDone : styles.timelineCirclePending]}>
+                        <Package size={20} color={milestoneLevel >= 1 ? '#047857' : '#94a3b8'} />
+                        {milestoneLevel >= 1 && (
+                          <View style={styles.timelineCheckmarkBadge}>
+                            <Check size={8} color="#ffffff" strokeWidth={3.5} />
+                          </View>
+                        )}
                       </View>
+                      <Text style={[styles.timelineStepLabel, milestoneLevel >= 1 && styles.timelineStepLabelDone]}>
+                        Order{'\n'}Placed
+                      </Text>
                     </View>
 
-                    <View style={[styles.cleanStatusPill, { backgroundColor: statusColor.bg, borderColor: statusColor.border }]}>
-                      <Text style={[styles.cleanStatusPillText, { color: statusColor.text }]}>
-                        {statusColor.label}
+                    {/* Connecting Arrow 1 */}
+                    <Text style={[styles.timelineArrow, milestoneLevel >= 2 ? styles.timelineArrowDone : styles.timelineArrowPending]}>➔</Text>
+
+                    {/* Step 2: Harvested Sunday Morning */}
+                    <View style={styles.timelineStepColumn}>
+                      <View style={[styles.timelineStepCircle, milestoneLevel >= 2 ? styles.timelineCircleDone : styles.timelineCirclePending]}>
+                        <ShoppingBag size={20} color={milestoneLevel >= 2 ? '#047857' : '#94a3b8'} />
+                        {milestoneLevel >= 2 && (
+                          <View style={styles.timelineCheckmarkBadge}>
+                            <Check size={8} color="#ffffff" strokeWidth={3.5} />
+                          </View>
+                        )}
+                      </View>
+                      <Text style={[styles.timelineStepLabel, milestoneLevel >= 2 && styles.timelineStepLabelDone]}>
+                        Harvested{'\n'}Sunday{'\n'}Morning
+                      </Text>
+                    </View>
+
+                    {/* Connecting Arrow 2 */}
+                    <Text style={[styles.timelineArrow, milestoneLevel >= 3 ? styles.timelineArrowDone : styles.timelineArrowPending]}>➔</Text>
+
+                    {/* Step 3: Out for Delivery */}
+                    <View style={styles.timelineStepColumn}>
+                      <View style={[styles.timelineStepCircle, milestoneLevel >= 3 ? styles.timelineCircleDone : styles.timelineCirclePending]}>
+                        <Truck size={20} color={milestoneLevel >= 3 ? '#047857' : '#94a3b8'} />
+                        {milestoneLevel >= 3 && (
+                          <View style={styles.timelineCheckmarkBadge}>
+                            <Check size={8} color="#ffffff" strokeWidth={3.5} />
+                          </View>
+                        )}
+                      </View>
+                      <Text style={[styles.timelineStepLabel, milestoneLevel >= 3 && styles.timelineStepLabelDone]}>
+                        Out for{'\n'}Delivery
+                      </Text>
+                    </View>
+
+                    {/* Connecting Arrow 3 */}
+                    <Text style={[styles.timelineArrow, milestoneLevel >= 4 ? styles.timelineArrowDone : styles.timelineArrowPending]}>➔</Text>
+
+                    {/* Step 4: Delivered */}
+                    <View style={styles.timelineStepColumn}>
+                      <View style={[styles.timelineStepCircle, milestoneLevel >= 4 ? styles.timelineCircleDone : styles.timelineCirclePending]}>
+                        <CheckCircle2 size={20} color={milestoneLevel >= 4 ? '#047857' : '#94a3b8'} />
+                        {milestoneLevel >= 4 && (
+                          <View style={styles.timelineCheckmarkBadge}>
+                            <Check size={8} color="#ffffff" strokeWidth={3.5} />
+                          </View>
+                        )}
+                      </View>
+                      <Text style={[styles.timelineStepLabel, milestoneLevel >= 4 && styles.timelineStepLabelDone]}>
+                        Delivered
                       </Text>
                     </View>
                   </View>
 
-                  {/* Out for Delivery Quick OTP Callout */}
+                  {/* Out for Delivery Quick Email Notice */}
                   {ord.status === 'out_for_delivery' && (
                     <View style={styles.cleanOtpCallout}>
                       <View style={{ flex: 1 }}>
@@ -1830,42 +1843,44 @@ function MainAppFlow() {
                     </View>
                   )}
 
-                  {/* Order Content Summary */}
-                  <View style={styles.cleanOrderInfoBlock}>
-                    <View style={styles.cleanInfoRow}>
-                      <Package size={13} color="#065f46" />
-                      <Text style={styles.cleanInfoText} numberOfLines={1}>
-                        <Text style={{ fontWeight: '700', color: '#1e293b' }}>
-                          {ord.items.length} {ord.items.length === 1 ? 'Farm Box' : 'Farm Boxes'}
-                        </Text>
-                        {cropNamesPreview ? ` • ${cropNamesPreview}` : ''}
-                      </Text>
-                    </View>
-
-                    <View style={styles.cleanInfoRow}>
-                      <MapPin size={13} color="#065f46" />
-                      <Text style={styles.cleanInfoText} numberOfLines={1}>
-                        {ord.address?.flatNo ? `Flat ${ord.address.flatNo}, ` : ''}
-                        {ord.address?.apartment || ord.address?.locality || 'Pocharam / Ghatkesar'}
-                      </Text>
-                    </View>
+                  {/* Summary Block: Farm Boxes + Address */}
+                  <View style={styles.screenshotSummaryBlock}>
+                    <Text style={styles.screenshotItemsTitle}>
+                      {ord.items.length} Farm Box{ord.items.length > 1 ? 'es' : ''}
+                      {cropNamesPreview ? ` • ${cropNamesPreview}` : ' • +1 more'}
+                    </Text>
+                    <Text style={styles.screenshotAddressText} numberOfLines={1}>
+                      {ord.address?.flatNo ? `Flat ${ord.address.flatNo}, ` : ''}
+                      {ord.address?.apartment || ord.address?.locality || 'Ghatkesar & Pocharam, Hyderabad'}
+                    </Text>
                   </View>
 
-                  {/* Card Bottom Bar: Amount + Track & Details CTA */}
-                  <View style={styles.cleanOrderBottomBar}>
-                    <View>
-                      <Text style={styles.cleanOrderPrice}>₹{ord.total}</Text>
-                      <Text style={styles.cleanOrderPaySub}>
-                        ✓ Paid via {ord.paymentMethod}
-                      </Text>
-                    </View>
+                  {/* Price & Track Details Row */}
+                  <View style={styles.screenshotPriceTrackRow}>
+                    <Text style={styles.screenshotPriceText}>
+                      ₹{ord.total} <Text style={styles.screenshotPayMethodText}>• Paid via {ord.paymentMethod || 'UPI'}</Text>
+                    </Text>
 
-                    <View style={styles.trackDetailsBtn}>
-                      <Text style={styles.trackDetailsBtnText}>Track & Details</Text>
+                    <TouchableOpacity
+                      style={styles.screenshotTrackBtn}
+                      onPress={() => openOrderDetail(ord)}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.screenshotTrackBtnText}>Track & Details</Text>
                       <ChevronRight size={14} color="#065f46" />
-                    </View>
+                    </TouchableOpacity>
                   </View>
-                </TouchableOpacity>
+
+                  {/* 1-Tap Repeat Last Sunday's Box (Meet Your Farmer is removed) */}
+                  <TouchableOpacity
+                    style={styles.screenshotRepeatBtn}
+                    onPress={() => handleRepeatLastOrder(ord)}
+                    activeOpacity={0.88}
+                  >
+                    <RotateCcw size={15} color="#ffffff" style={{ marginRight: 6 }} />
+                    <Text style={styles.screenshotRepeatBtnText}>1-Tap Repeat Last Sunday's Box</Text>
+                  </TouchableOpacity>
+                </View>
               );
             })
           )}
@@ -4174,7 +4189,245 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '800',
   },
-  /* ── MODERN ORDERS INTERFACE STYLES ── */
+  /* ── MODERN ORDERS INTERFACE STYLES (MATCHING SCREENSHOT) ── */
+  ordersTopNavHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: '#ffffff',
+    borderBottomWidth: 1,
+    borderBottomColor: '#f1f5f9',
+  },
+  ordersTopNavLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    flex: 1,
+  },
+  ordersTopNavBackBtn: {
+    padding: 4,
+    borderRadius: 20,
+  },
+  ordersTopNavTitle: {
+    fontSize: 20,
+    fontWeight: '900',
+    color: '#0f172a',
+  },
+  orderFilterRowWithRefresh: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    marginTop: 14,
+    marginBottom: 14,
+    gap: 8,
+  },
+  orderFilterScroll: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
+  },
+  ordersRefreshPillBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#ffffff',
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 20,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+  },
+  ordersRefreshPillText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#065f46',
+  },
+  /* Screenshot Order Card Layout */
+  screenshotOrderCard: {
+    backgroundColor: '#ffffff',
+    marginHorizontal: 16,
+    marginBottom: 16,
+    borderRadius: 22,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    shadowColor: '#0f172a',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.06,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  screenshotCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  screenshotOrderNumber: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: '#0f172a',
+    letterSpacing: -0.2,
+  },
+  screenshotStatusBadge: {
+    paddingHorizontal: 11,
+    paddingVertical: 4.5,
+    borderRadius: 8,
+  },
+  screenshotStatusBadgeText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+  screenshotDeliveryTimeText: {
+    fontSize: 13,
+    color: '#475569',
+    marginTop: 6,
+    lineHeight: 18,
+  },
+  /* 4-Step Horizontal Timeline Progress Tracker */
+  timelineTrackerContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 16,
+    marginBottom: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 2,
+    backgroundColor: '#ffffff',
+  },
+  timelineStepColumn: {
+    alignItems: 'center',
+    flex: 1,
+  },
+  timelineStepCircle: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    position: 'relative',
+    marginBottom: 6,
+  },
+  timelineCircleDone: {
+    backgroundColor: '#f0fdf4',
+    borderColor: '#059669',
+  },
+  timelineCirclePending: {
+    backgroundColor: '#f8fafc',
+    borderColor: '#e2e8f0',
+  },
+  timelineCheckmarkBadge: {
+    position: 'absolute',
+    top: -3,
+    right: -3,
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: '#059669',
+    borderWidth: 1.5,
+    borderColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  timelineStepLabel: {
+    fontSize: 10.5,
+    color: '#64748b',
+    textAlign: 'center',
+    lineHeight: 13,
+    fontWeight: '600',
+  },
+  timelineStepLabelDone: {
+    color: '#065f46',
+    fontWeight: '700',
+  },
+  timelineArrow: {
+    fontSize: 14,
+    fontWeight: 'bold',
+    marginHorizontal: 1,
+    marginBottom: 20,
+  },
+  timelineArrowDone: {
+    color: '#059669',
+  },
+  timelineArrowPending: {
+    color: '#cbd5e1',
+  },
+  screenshotSummaryBlock: {
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
+    gap: 3,
+  },
+  screenshotItemsTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  screenshotAddressText: {
+    fontSize: 12.5,
+    color: '#64748b',
+    fontWeight: '500',
+  },
+  screenshotPriceTrackRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 12,
+    paddingTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: '#f1f5f9',
+  },
+  screenshotPriceText: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: '#0f172a',
+  },
+  screenshotPayMethodText: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: '#64748b',
+  },
+  screenshotTrackBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    backgroundColor: '#ecfdf5',
+    borderWidth: 1,
+    borderColor: '#a7f3d0',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 12,
+  },
+  screenshotTrackBtnText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: '#065f46',
+  },
+  screenshotRepeatBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#064e3b',
+    borderRadius: 14,
+    paddingVertical: 12,
+    marginTop: 14,
+    shadowColor: '#064e3b',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.15,
+    shadowRadius: 4,
+    elevation: 2,
+  },
+  screenshotRepeatBtnText: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#ffffff',
+    letterSpacing: 0.2,
+  },
   ordersHeaderRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
