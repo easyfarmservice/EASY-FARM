@@ -555,10 +555,18 @@ export async function getSavedCustomerAddresses(): Promise<SavedCustomerAddress[
       return [];
     }
 
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('id')
+      .eq('auth_user_id', user.id)
+      .maybeSingle();
+
+    const targetCustomerId = profile?.id || user.id;
+
     const { data, error } = await supabase
       .from('customer_addresses')
       .select('*')
-      .eq('customer_id', user.id)
+      .or(`customer_id.eq.${targetCustomerId},customer_id.eq.${user.id}`)
       .order('is_default', { ascending: false })
       .order('created_at', { ascending: false });
 

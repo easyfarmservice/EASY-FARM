@@ -237,6 +237,7 @@ export function CartCheckoutModal({
 
   // Execute Order Placement strictly upon verified UPI / Razorpay payment
   const executeOrderPlacement = async (paidOnline: boolean = true, paymentId?: string) => {
+    if (isSubmitting) return;
     setIsSubmitting(true);
     const addrParts = (currentAddress || '').split(',').map((p) => p.trim());
     const derivedFlat = addrParts[0] || 'Flat 302';
@@ -319,6 +320,7 @@ export function CartCheckoutModal({
   };
 
   const handlePlaceOrderClick = () => {
+    if (isSubmitting) return;
     if (items.length === 0) {
       Alert.alert('Empty Basket', 'Add fresh vegetables to your basket before checking out.');
       return;

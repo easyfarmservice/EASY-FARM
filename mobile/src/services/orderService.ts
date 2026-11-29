@@ -96,7 +96,7 @@ export async function createOrder(params: {
         const { data: profile } = await supabase
           .from('profiles')
           .select('id')
-          .eq('email', params.customerEmail)
+          .ilike('email', params.customerEmail.trim())
           .maybeSingle();
         if (profile) {
           profileId = profile.id;
@@ -217,28 +217,25 @@ export async function createOrder(params: {
 
 export async function getCustomerOrders(email?: string): Promise<CustomerOrder[]> {
   try {
-    // 1. Try fetching from Supabase orders table
-    let query = supabase
-      .from('orders')
-      .select('*, order_items(*)')
-      .order('created_at', { ascending: false })
-      .limit(20);
+    const cleanEmail = email?.trim().toLowerCase();
 
-    if (email) {
+    // 1. Strictly query Supabase orders only when customer has an authenticated profile
+    if (cleanEmail) {
       const { data: profile } = await supabase
         .from('profiles')
         .select('id')
-        .eq('email', email)
+        .ilike('email', cleanEmail)
         .maybeSingle();
 
       if (profile?.id) {
-        query = query.eq('customer_id', profile.id);
-      }
-    }
+        const { data: dbOrders, error } = await supabase
+          .from('orders')
+          .select('*, order_items(*)')
+          .eq('customer_id', profile.id)
+          .order('created_at', { ascending: false })
+          .limit(20);
 
-    const { data: dbOrders, error } = await query;
-
-    if (!error && dbOrders && dbOrders.length > 0) {
+        if (!error && dbOrders && dbOrders.length > 0) {
       const mapped: CustomerOrder[] = dbOrders.map((o: any) => {
         let parsedNotes: any = {};
         try {
@@ -347,6 +344,8 @@ export async function getCustomerOrders(email?: string): Promise<CustomerOrder[]
       });
 
       return mapped;
+        }
+      }
     }
 
     // Fallback to local storage

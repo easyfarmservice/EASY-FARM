@@ -61,7 +61,7 @@ export async function saveAddressToSupabase(
       const { data: profile } = await supabase
         .from('profiles')
         .select('id')
-        .eq('email', email)
+        .ilike('email', email.trim())
         .maybeSingle();
       if (profile) profileId = profile.id;
     }
@@ -78,12 +78,7 @@ export async function saveAddressToSupabase(
       }
     }
 
-    if (!profileId) {
-      // Pick first customer profile as fallback to avoid RLS block
-      const { data: anyProfile } = await supabase.from('profiles').select('id').limit(1).maybeSingle();
-      if (anyProfile) profileId = anyProfile.id;
-    }
-
+    // Strictly ensure profile belongs to genuine customer; do not link to arbitrary profile
     if (profileId) {
       const { data: inserted, error } = await supabase
         .from('customer_addresses')
@@ -117,36 +112,50 @@ export async function saveAddressToSupabase(
 
 export async function getSavedAddresses(email?: string): Promise<SavedAddressItem[]> {
   try {
-    // 1. Try fetching from Supabase customer_addresses
+    // 1. Try fetching from Supabase customer_addresses for authenticated profile
     let profileId: string | null = null;
     if (email) {
       const { data: profile } = await supabase
         .from('profiles')
         .select('id')
-        .eq('email', email)
+        .ilike('email', email.trim())
         .maybeSingle();
       if (profile) profileId = profile.id;
     }
 
-    let query = supabase.from('customer_addresses').select('*').limit(5);
-    if (profileId) {
-      query = query.eq('customer_id', profileId);
+    if (!profileId) {
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('id')
+          .eq('auth_user_id', user.id)
+          .maybeSingle();
+        if (profile) profileId = profile.id;
+      }
     }
 
-    const { data, error } = await query;
-    if (!error && data && data.length > 0) {
-      return data.map((d: any) => ({
-        id: d.id,
-        label: (d.label as any) || 'Home',
-        flatNo: d.full_address?.split(',')[0] || 'Flat 302',
-        apartment: d.apartment || 'Singapore Township',
-        locality: d.locality || 'Ghatkesar',
-        pincode: d.pincode || '500088',
-        fullAddress: d.full_address || `${d.apartment}, ${d.locality}`,
-        latitude: d.latitude || 17.4475,
-        longitude: d.longitude || 78.6534,
-        isServiceable: true,
-      }));
+    if (profileId) {
+      const { data, error } = await supabase
+        .from('customer_addresses')
+        .select('*')
+        .eq('customer_id', profileId)
+        .limit(5);
+
+      if (!error && data && data.length > 0) {
+        return data.map((d: any) => ({
+          id: d.id,
+          label: (d.label as any) || 'Home',
+          flatNo: d.full_address?.split(',')[0] || 'Flat 302',
+          apartment: d.apartment || 'Singapore Township',
+          locality: d.locality || 'Ghatkesar',
+          pincode: d.pincode || '500088',
+          fullAddress: d.full_address || `${d.apartment}, ${d.locality}`,
+          latitude: d.latitude || 17.4475,
+          longitude: d.longitude || 78.6534,
+          isServiceable: true,
+        }));
+      }
     }
 
     // 2. Fallback to active locally stored address

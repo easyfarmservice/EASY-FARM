@@ -14,6 +14,7 @@ import {
   ActivityIndicator,
   Switch,
   Linking,
+  BackHandler,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -225,10 +226,24 @@ function MainAppFlow() {
         {
           text: 'Repeat Box',
           onPress: () => {
+            if (Array.isArray(ord.items) && ord.items.length > 0) {
+              ord.items.forEach((item) => {
+                addToCart({
+                  id: item.id || `item-${Date.now()}`,
+                  name: item.name,
+                  slug: (item.name || '').toLowerCase().replace(/\s+/g, '-'),
+                  price: item.price,
+                  unit: item.unit || 'box',
+                  image_url: item.image_url || 'https://images.unsplash.com/photo-1540420773420-3366772f4999?w=400&auto=format&fit=crop&q=80',
+                  category: 'Farm Boxes',
+                  customizedItems: item.customizedItems,
+                }, item.quantity || 1);
+              });
+            }
             setMainTab('shop');
             Alert.alert(
-              'Harvest Box Ready',
-              'Your previous selection is loaded. You can customize crops or proceed to checkout for Sunday!'
+              'Harvest Box Loaded',
+              'Your previous box items have been loaded into your cart. You can customize crops or proceed to checkout for Sunday!'
             );
           },
         },
@@ -547,6 +562,101 @@ function MainAppFlow() {
     }, 1000);
     return () => clearInterval(timer);
   }, [resendTimer]);
+
+  // Android Hardware Back Navigation Handler
+  useEffect(() => {
+    const onBackPress = () => {
+      // 1. If any modal is active, close the modal first
+      if (showCheckout) {
+        setShowCheckout(false);
+        return true;
+      }
+      if (showStapleCustomizer) {
+        setShowStapleCustomizer(false);
+        return true;
+      }
+      if (showCustomBuilder) {
+        setShowCustomBuilder(false);
+        return true;
+      }
+      if (showOrderDetailModal) {
+        setShowOrderDetailModal(false);
+        return true;
+      }
+      if (showSavedAddressModal) {
+        setShowSavedAddressModal(false);
+        return true;
+      }
+      if (showEditProfileModal) {
+        setShowEditProfileModal(false);
+        return true;
+      }
+      if (showHelpModal) {
+        setShowHelpModal(false);
+        return true;
+      }
+      if (showReviewModal) {
+        setShowReviewModal(false);
+        return true;
+      }
+      if (showRefundsModal) {
+        setShowRefundsModal(false);
+        return true;
+      }
+      if (showSuggestProductModal) {
+        setShowSuggestProductModal(false);
+        return true;
+      }
+      if (showNotificationsModal) {
+        setShowNotificationsModal(false);
+        return true;
+      }
+
+      // 2. Screen level back navigation
+      if (currentScreen === 'otp') {
+        setCurrentScreen('login');
+        return true;
+      }
+      if (currentScreen === 'address_details') {
+        setCurrentScreen('map_confirm');
+        return true;
+      }
+      if (currentScreen === 'map_confirm' || currentScreen === 'location_search') {
+        setCurrentScreen('main');
+        return true;
+      }
+      if (currentScreen === 'login') {
+        setCurrentScreen('onboarding');
+        return true;
+      }
+
+      // 3. Tab level back navigation (switch to home before exit)
+      if (currentScreen === 'main' && mainTab !== 'home') {
+        setMainTab('home');
+        return true;
+      }
+
+      // Default: let system exit app
+      return false;
+    };
+
+    const backSubscription = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+    return () => backSubscription.remove();
+  }, [
+    showCheckout,
+    showStapleCustomizer,
+    showCustomBuilder,
+    showOrderDetailModal,
+    showSavedAddressModal,
+    showEditProfileModal,
+    showHelpModal,
+    showReviewModal,
+    showRefundsModal,
+    showSuggestProductModal,
+    showNotificationsModal,
+    currentScreen,
+    mainTab,
+  ]);
 
   const dispatchMobileOtp = async (
     trimmedEmail: string

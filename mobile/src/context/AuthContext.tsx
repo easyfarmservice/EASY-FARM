@@ -33,27 +33,31 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const fetchProfile = async (userId: string, userEmail?: string) => {
     try {
-      const { data, error } = await supabase
-        .from('customer_profiles')
-        .select('*')
-        .eq('auth_user_id', userId)
-        .maybeSingle();
+      const cleanEmail = userEmail?.trim().toLowerCase();
+      let query = supabase.from('profiles').select('*');
+      if (userId) {
+        query = query.or(`auth_user_id.eq.${userId}${cleanEmail ? `,email.ilike.${cleanEmail}` : ''}`);
+      } else if (cleanEmail) {
+        query = query.ilike('email', cleanEmail);
+      }
+
+      const { data } = await query.limit(1).maybeSingle();
 
       if (data) {
         setProfile({
           id: data.id,
-          full_name: data.full_name || userEmail?.split('@')[0],
+          full_name: data.full_name || cleanEmail?.split('@')[0] || 'Easy Farm Member',
           phone: data.phone,
-          email: data.email || userEmail,
-          easy_coins_balance: data.easy_coins_balance || 150,
+          email: data.email || cleanEmail,
+          easy_coins_balance: data.easy_coins ?? 125,
         });
       } else {
         // Fallback profile
         setProfile({
           id: userId,
-          full_name: userEmail?.split('@')[0] || 'Easy Farm Member',
-          email: userEmail,
-          easy_coins_balance: 150,
+          full_name: cleanEmail?.split('@')[0] || 'Easy Farm Member',
+          email: cleanEmail,
+          easy_coins_balance: 125,
         });
       }
     } catch (e) {
@@ -62,7 +66,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         id: userId,
         full_name: userEmail?.split('@')[0] || 'Customer',
         email: userEmail,
-        easy_coins_balance: 150,
+        easy_coins_balance: 125,
       });
     }
   };
