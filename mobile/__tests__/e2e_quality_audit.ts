@@ -150,7 +150,7 @@ async function main() {
     assert(!!stapleBox, 'Staple Box not found in catalog');
     assert(stapleBox!.price === 250, `Staple box price expected ₹250, got ₹${stapleBox!.price}`);
     assert(stapleBox!.active === true, 'Staple box must be active');
-    assert(stapleBox!.items && stapleBox!.items.length >= 5, 'Staple box must have 5 fixed items');
+    assert(Boolean(stapleBox!.items && stapleBox!.items.length >= 5), 'Staple box must have 5 fixed items');
   });
 
   await runTest('Journey 2', 'Validate image URL resolver with CDN & Supabase fallback', async () => {

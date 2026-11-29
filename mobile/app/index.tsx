@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import {
   StyleSheet,
   View,
@@ -15,6 +15,7 @@ import {
   Switch,
   Linking,
   BackHandler,
+  Animated,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -76,6 +77,13 @@ import { getUserCurrentLocation } from '../src/services/locationService';
 import { fetchCustomerCoins, computeWeeklyStreak } from '../src/services/easyCoinsService';
 import { WeeklyStreakView } from '../src/components/WeeklyStreakView';
 import { OrderDetailModal } from '../src/components/OrderDetailModal';
+import { HarvestCountdownBanner } from '../src/components/HarvestCountdownBanner';
+import { ConfettiOverlay, ConfettiOverlayHandle } from '../src/components/ConfettiOverlay';
+import {
+  triggerLightHaptic,
+  triggerMediumHaptic,
+  triggerSuccessHaptic,
+} from '../src/lib/haptics';
 
 const { width } = Dimensions.get('window');
 const CARD_WIDTH = (width - 48) / 2;
@@ -156,6 +164,30 @@ function MainAppFlow() {
   const [showStapleCustomizer, setShowStapleCustomizer] = useState(false); // Staple Box 5 items + 3 swaps
   const [showCustomBuilder, setShowCustomBuilder] = useState(false); // Custom Box min 4 items builder
   const [placedOrderId, setPlacedOrderId] = useState<string | null>(null);
+
+  // Global Celebration Confetti ref & Cart bounce animation
+  const globalConfettiRef = useRef<ConfettiOverlayHandle>(null);
+  const cartBounceAnim = useRef(new Animated.Value(1)).current;
+  const prevTotalItemsRef = useRef(totalItems);
+
+  useEffect(() => {
+    if (totalItems > prevTotalItemsRef.current) {
+      Animated.sequence([
+        Animated.timing(cartBounceAnim, {
+          toValue: 1.08,
+          duration: 90,
+          useNativeDriver: true,
+        }),
+        Animated.spring(cartBounceAnim, {
+          toValue: 1,
+          friction: 4,
+          tension: 120,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    }
+    prevTotalItemsRef.current = totalItems;
+  }, [totalItems, cartBounceAnim]);
 
   // Dynamic products & baskets from Supabase
   const [products, setProducts] = useState<ProductItem[]>(INITIAL_PRODUCTS);
@@ -529,6 +561,8 @@ function MainAppFlow() {
   const handleOrderSuccess = useCallback(async (orderId: string) => {
     setShowCheckout(false);
     setPlacedOrderId(orderId);
+    triggerSuccessHaptic();
+    globalConfettiRef.current?.trigger();
     await reloadOrders();
   }, [reloadOrders]);
 
@@ -1487,6 +1521,9 @@ function MainAppFlow() {
       {/* ── SCREEN 8: HOME SCREEN ── */}
       {mainTab === 'home' && (
         <ScrollView style={{ flex: 1, backgroundColor: '#f8faf7' }} showsVerticalScrollIndicator={false}>
+          {/* Live Sunday Harvest Countdown Ritual Banner */}
+          <HarvestCountdownBanner onPress={() => setMainTab('shop')} />
+
           {/* Enhanced Modern Hero Banner */}
           <TouchableOpacity
             style={styles.homeHeroBanner}
@@ -2251,29 +2288,34 @@ function MainAppFlow() {
       {/* ── GLOBAL FLOATING QUICK-CART DOCK (Zepto / Blinkit Style) ── */}
       {totalItems > 0 && !showCheckout && (
         <View style={styles.globalFloatingCartWrap}>
-          <TouchableOpacity
-            style={styles.globalFloatingCartBar}
-            onPress={() => setShowCheckout(true)}
-            activeOpacity={0.9}
-          >
-            <View style={styles.floatingCartLeft}>
-              <View style={styles.floatingCartBagIconWrap}>
-                <ShoppingBag size={17} color="#ffffff" />
-                <View style={styles.floatingCartBadge}>
-                  <Text style={styles.floatingCartBadgeText}>{totalItems}</Text>
+          <Animated.View style={{ transform: [{ scale: cartBounceAnim }] }}>
+            <TouchableOpacity
+              style={styles.globalFloatingCartBar}
+              onPress={() => {
+                triggerMediumHaptic();
+                setShowCheckout(true);
+              }}
+              activeOpacity={0.9}
+            >
+              <View style={styles.floatingCartLeft}>
+                <View style={styles.floatingCartBagIconWrap}>
+                  <ShoppingBag size={17} color="#ffffff" />
+                  <View style={styles.floatingCartBadge}>
+                    <Text style={styles.floatingCartBadgeText}>{totalItems}</Text>
+                  </View>
+                </View>
+                <View>
+                  <Text style={styles.floatingCartTotal}>₹{subtotal}</Text>
+                  <Text style={styles.floatingCartSub}>Sunday Delivery FREE</Text>
                 </View>
               </View>
-              <View>
-                <Text style={styles.floatingCartTotal}>₹{subtotal}</Text>
-                <Text style={styles.floatingCartSub}>Sunday Delivery FREE</Text>
-              </View>
-            </View>
 
-            <View style={styles.floatingCartRight}>
-              <Text style={styles.floatingCartCtaText}>View Cart</Text>
-              <ChevronRight size={16} color="#ffffff" />
-            </View>
-          </TouchableOpacity>
+              <View style={styles.floatingCartRight}>
+                <Text style={styles.floatingCartCtaText}>View Cart</Text>
+                <ChevronRight size={16} color="#ffffff" />
+              </View>
+            </TouchableOpacity>
+          </Animated.View>
         </View>
       )}
 
@@ -2281,7 +2323,10 @@ function MainAppFlow() {
       <View style={styles.navBar}>
         <TouchableOpacity
           style={styles.navItem}
-          onPress={() => setMainTab('home')}
+          onPress={() => {
+            triggerLightHaptic();
+            setMainTab('home');
+          }}
           activeOpacity={0.8}
         >
           <View style={[styles.navIconWrap, mainTab === 'home' && styles.navIconWrapActive]}>
@@ -2292,7 +2337,10 @@ function MainAppFlow() {
 
         <TouchableOpacity
           style={styles.navItem}
-          onPress={() => setMainTab('shop')}
+          onPress={() => {
+            triggerLightHaptic();
+            setMainTab('shop');
+          }}
           activeOpacity={0.8}
         >
           <View style={[styles.navIconWrap, mainTab === 'shop' && styles.navIconWrapActive]}>
@@ -2303,7 +2351,10 @@ function MainAppFlow() {
 
         <TouchableOpacity
           style={styles.navItem}
-          onPress={() => setMainTab('orders')}
+          onPress={() => {
+            triggerLightHaptic();
+            setMainTab('orders');
+          }}
           activeOpacity={0.8}
         >
           <View style={[styles.navIconWrap, mainTab === 'orders' && styles.navIconWrapActive]}>
@@ -2314,7 +2365,10 @@ function MainAppFlow() {
 
         <TouchableOpacity
           style={styles.navItem}
-          onPress={() => setMainTab('profile')}
+          onPress={() => {
+            triggerLightHaptic();
+            setMainTab('profile');
+          }}
           activeOpacity={0.8}
         >
           <View style={[styles.navIconWrap, mainTab === 'profile' && styles.navIconWrapActive]}>
@@ -3043,6 +3097,9 @@ function MainAppFlow() {
           );
         }}
       />
+
+      {/* Global Celebration Confetti Cannon */}
+      <ConfettiOverlay ref={globalConfettiRef} />
     </SafeAreaView>
   );
 }

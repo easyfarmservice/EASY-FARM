@@ -6,6 +6,7 @@ import {
   DEFAULT_DELIVERY_SETTINGS,
   AdminDeliverySettings,
 } from '../services/deliverySettingsService';
+import { triggerLightHaptic, triggerMediumHaptic } from '../lib/haptics';
 
 export interface CartItem {
   product: ProductItem;
@@ -90,6 +91,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, [items, loaded]);
 
   const addToCart = useCallback((product: ProductItem, quantity = 1) => {
+    triggerMediumHaptic();
     setItems((prev) => {
       const existing = prev.find((i) => i.product.id === product.id);
       if (existing) {
@@ -108,6 +110,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const setCartItem = useCallback((product: ProductItem, quantity = 1) => {
+    triggerLightHaptic();
     setItems((prev) => {
       const existing = prev.find((i) => i.product.id === product.id);
       if (quantity <= 0) {
@@ -124,6 +127,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const updateQuantity = useCallback((productId: string, quantity: number) => {
+    triggerLightHaptic();
     setItems((prev) => {
       if (quantity <= 0) {
         return prev.filter((i) => i.product.id !== productId);
@@ -135,6 +139,7 @@ export const CartProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const removeFromCart = useCallback((productId: string) => {
+    triggerLightHaptic();
     setItems((prev) => prev.filter((i) => i.product.id !== productId));
   }, []);
 

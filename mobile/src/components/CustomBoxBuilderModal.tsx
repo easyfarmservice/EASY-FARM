@@ -34,6 +34,13 @@ import {
   NetQuantityOption,
 } from '../services/productService';
 import { getNextDeliverySunday } from '../constants/delivery';
+import {
+  triggerLightHaptic,
+  triggerMediumHaptic,
+  triggerSuccessHaptic,
+  triggerSelectionHaptic,
+} from '../lib/haptics';
+import { ConfettiOverlay, ConfettiOverlayHandle } from './ConfettiOverlay';
 
 const { width } = Dimensions.get('window');
 
@@ -103,11 +110,41 @@ export function CustomBoxBuilderModal({
     }
   }, []);
 
+  const confettiRef = useRef<ConfettiOverlayHandle>(null);
   const minItems = 4;
   const selectedCropIds = Object.keys(packCounts).filter((id) => (packCounts[id] || 0) > 0);
   const selectedCount = selectedCropIds.length;
   const isMinMet = selectedCount >= minItems;
   const remainingNeeded = Math.max(0, minItems - selectedCount);
+
+  // Trigger celebration confetti & haptic when meeting minimum requirement
+  const prevIsMinMetRef = useRef(isMinMet);
+  useEffect(() => {
+    if (!prevIsMinMetRef.current && isMinMet) {
+      triggerSuccessHaptic();
+      confettiRef.current?.trigger();
+    }
+    prevIsMinMetRef.current = isMinMet;
+  }, [isMinMet]);
+
+  // Compute estimated total harvest weight (kg)
+  const estimatedTotalKg = useMemo(() => {
+    let totalKg = 0;
+    selectedCropIds.forEach((id) => {
+      const prod = products.find((p) => p.id === id);
+      if (!prod) return;
+      const count = packCounts[id] || 1;
+      const label = (activeNetQuantities[prod.id] || getDefaultNetQuantityLabel(prod.unit)).toLowerCase();
+      let itemKg = 0.5;
+      if (label.includes('250')) itemKg = 0.25;
+      else if (label.includes('500')) itemKg = 0.5;
+      else if (label.includes('1 kg') || label.includes('1kg')) itemKg = 1.0;
+      else if (label.includes('2 kg') || label.includes('2kg')) itemKg = 2.0;
+      else if (label.includes('bunch') || label.includes('pack')) itemKg = 0.25;
+      totalKg += itemKg * count;
+    });
+    return Math.round(totalKg * 10) / 10;
+  }, [products, packCounts, activeNetQuantities, selectedCropIds]);
 
   // Dynamic categorization of products (matching website CustomBoxZeptoView)
   const categorizedProducts = useMemo(() => {
@@ -165,6 +202,23 @@ export function CustomBoxBuilderModal({
     });
   }, [products]);
 
+  // Track variety count across farm categories
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = {
+      'Leafy Greens': 0,
+      'Fresh Veggies': 0,
+      'Roots & Gourds': 0,
+      'Native & Exotics': 0,
+    };
+    selectedCropIds.forEach((id) => {
+      const p = categorizedProducts.find((item) => item.id === id);
+      if (p && p.resolvedCategory && counts[p.resolvedCategory] !== undefined) {
+        counts[p.resolvedCategory] += (packCounts[id] || 1);
+      }
+    });
+    return counts;
+  }, [selectedCropIds, categorizedProducts, packCounts]);
+
   // Filter products by active status, category, and search query
   const filteredProducts = useMemo(() => {
     return categorizedProducts.filter((p) => {
@@ -196,6 +250,7 @@ export function CustomBoxBuilderModal({
   }, [products, packCounts, activeNetQuantities]);
 
   const updateCropCount = (id: string, delta: number) => {
+    triggerLightHaptic();
     setPackCounts((prev) => {
       const current = prev[id] || 0;
       const next = Math.max(0, current + delta);
@@ -209,6 +264,7 @@ export function CustomBoxBuilderModal({
   };
 
   const handleSelectNetQuantity = (prodId: string, label: string) => {
+    triggerSelectionHaptic();
     setActiveNetQuantities((prev) => ({
       ...prev,
       [prodId]: label,
@@ -299,6 +355,7 @@ export function CustomBoxBuilderModal({
 
   const handleConfirmAddToCart = () => {
     if (!customBoxPayload) return;
+    triggerMediumHaptic();
 
     if (onAutoSyncCustomBox) {
       onAutoSyncCustomBox(customBoxPayload);
@@ -366,56 +423,114 @@ export function CustomBoxBuilderModal({
             />
           </View>
 
-          {/* Quota Progress Banner */}
+          {/* Interactive Basket Capacity & Variety Fill Meter */}
           <View
             style={[
-              styles.quotaBanner,
-              isMinMet ? styles.quotaBannerSuccess : styles.quotaBannerWarning,
+              styles.capacityCard,
+              isMinMet ? styles.capacityCardSuccess : styles.capacityCardNeutral,
             ]}
           >
-            {isMinMet ? (
-              <CheckCircle2 size={18} color="#059669" />
-            ) : (
-              <AlertCircle size={18} color="#d97706" />
-            )}
-            <View style={{ flex: 1 }}>
-              <Text
+            <View style={styles.capacityHeaderRow}>
+              <View style={styles.capacityHeaderLeft}>
+                <View style={[styles.scaleIconWrap, isMinMet && styles.scaleIconWrapSuccess]}>
+                  <Scale size={16} color={isMinMet ? '#059669' : '#d97706'} />
+                </View>
+                <View>
+                  <Text style={styles.capacityTitle}>
+                    {isMinMet ? 'Optimal Basket Capacity' : 'Building Your Basket'}
+                  </Text>
+                  <Text style={styles.capacitySubtitle}>
+                    {isMinMet
+                      ? `~${estimatedTotalKg} kg harvest weight • ${selectedCount} crops selected`
+                      : `Select ${remainingNeeded} more crop${remainingNeeded > 1 ? 's' : ''} to complete box`}
+                  </Text>
+                </View>
+              </View>
+
+              <View
                 style={[
-                  styles.quotaText,
-                  isMinMet ? styles.quotaTextSuccess : styles.quotaTextWarning,
+                  styles.capacityPill,
+                  isMinMet ? styles.capacityPillSuccess : styles.capacityPillWarning,
                 ]}
               >
-                {isMinMet
-                  ? `Minimum reached! (${selectedCount} crops selected)`
-                  : `Select ${remainingNeeded} more crop${remainingNeeded > 1 ? 's' : ''} (min 4 required)`}
-              </Text>
-              {/* Visual Progress Bar */}
-              <View style={styles.progressBarTrack}>
-                <View
+                {isMinMet ? (
+                  <CheckCircle2 size={12} color="#065f46" />
+                ) : (
+                  <AlertCircle size={12} color="#b45309" />
+                )}
+                <Text
                   style={[
-                    styles.progressBarFill,
-                    {
-                      width: `${Math.min(100, (selectedCount / minItems) * 100)}%`,
-                      backgroundColor: isMinMet ? '#059669' : '#d97706',
-                    },
+                    styles.capacityPillText,
+                    isMinMet ? styles.capacityPillTextSuccess : styles.capacityPillTextWarning,
                   ]}
-                />
+                >
+                  {selectedCount} / 4 min
+                </Text>
               </View>
             </View>
-            <View
-              style={[
-                styles.quotaPill,
-                isMinMet ? styles.quotaPillSuccess : styles.quotaPillWarning,
-              ]}
-            >
-              <Text
+
+            {/* Visual Animated Progress Bar */}
+            <View style={styles.capacityTrack}>
+              <View
                 style={[
-                  styles.quotaPillText,
-                  isMinMet ? styles.quotaPillTextSuccess : styles.quotaPillTextWarning,
+                  styles.capacityFill,
+                  {
+                    width: `${Math.min(100, Math.max(8, (selectedCount / 6) * 100))}%`,
+                    backgroundColor: isMinMet ? '#059669' : '#f59e0b',
+                  },
                 ]}
+              />
+            </View>
+
+            {/* Variety Balance Chips */}
+            <View style={styles.varietyChipsRow}>
+              <TouchableOpacity
+                style={[styles.varietyChip, selectedCat === 'Leafy Greens' && styles.varietyChipActive]}
+                onPress={() => {
+                  triggerSelectionHaptic();
+                  setSelectedCat(selectedCat === 'Leafy Greens' ? 'All' : 'Leafy Greens');
+                }}
               >
-                {selectedCount} / 4
-              </Text>
+                <Text style={[styles.varietyChipText, selectedCat === 'Leafy Greens' && styles.varietyChipTextActive]}>
+                  🥬 {categoryCounts['Leafy Greens'] > 0 ? `${categoryCounts['Leafy Greens']} Greens` : 'Greens'}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.varietyChip, selectedCat === 'Fresh Veggies' && styles.varietyChipActive]}
+                onPress={() => {
+                  triggerSelectionHaptic();
+                  setSelectedCat(selectedCat === 'Fresh Veggies' ? 'All' : 'Fresh Veggies');
+                }}
+              >
+                <Text style={[styles.varietyChipText, selectedCat === 'Fresh Veggies' && styles.varietyChipTextActive]}>
+                  🍅 {categoryCounts['Fresh Veggies'] > 0 ? `${categoryCounts['Fresh Veggies']} Veggies` : 'Veggies'}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.varietyChip, selectedCat === 'Roots & Gourds' && styles.varietyChipActive]}
+                onPress={() => {
+                  triggerSelectionHaptic();
+                  setSelectedCat(selectedCat === 'Roots & Gourds' ? 'All' : 'Roots & Gourds');
+                }}
+              >
+                <Text style={[styles.varietyChipText, selectedCat === 'Roots & Gourds' && styles.varietyChipTextActive]}>
+                  🥕 {categoryCounts['Roots & Gourds'] > 0 ? `${categoryCounts['Roots & Gourds']} Roots` : 'Roots'}
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={[styles.varietyChip, selectedCat === 'Native & Exotics' && styles.varietyChipActive]}
+                onPress={() => {
+                  triggerSelectionHaptic();
+                  setSelectedCat(selectedCat === 'Native & Exotics' ? 'All' : 'Native & Exotics');
+                }}
+              >
+                <Text style={[styles.varietyChipText, selectedCat === 'Native & Exotics' && styles.varietyChipTextActive]}>
+                  ✨ {categoryCounts['Native & Exotics'] > 0 ? `${categoryCounts['Native & Exotics']} Exotics` : 'Exotics'}
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
 
@@ -643,6 +758,9 @@ export function CustomBoxBuilderModal({
             </Text>
           </TouchableOpacity>
         </View>
+
+        {/* Floating Celebration Confetti Cannon */}
+        <ConfettiOverlay ref={confettiRef} />
     </>
   );
 
@@ -779,55 +897,125 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     gap: 10,
   },
-  quotaBannerWarning: {
-    backgroundColor: '#fffbeb',
-    borderColor: '#fde68a',
+  capacityCard: {
+    marginHorizontal: 16,
+    marginBottom: 12,
+    padding: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 4,
+    elevation: 2,
   },
-  quotaBannerSuccess: {
-    backgroundColor: '#ecfdf5',
-    borderColor: '#a7f3d0',
+  capacityCardNeutral: {
+    backgroundColor: '#fffdf5',
+    borderColor: '#fef3c7',
   },
-  quotaText: {
-    fontSize: 12,
-    fontWeight: '700',
+  capacityCardSuccess: {
+    backgroundColor: '#f0fdf4',
+    borderColor: '#bbf7d0',
   },
-  quotaTextWarning: {
-    color: '#b45309',
+  capacityHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
   },
-  quotaTextSuccess: {
-    color: '#065f46',
+  capacityHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    flex: 1,
   },
-  progressBarTrack: {
-    height: 4,
-    backgroundColor: 'rgba(0,0,0,0.06)',
-    borderRadius: 2,
-    marginTop: 5,
-    overflow: 'hidden',
+  scaleIconWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 8,
+    backgroundColor: '#fef3c7',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  progressBarFill: {
-    height: '100%',
-    borderRadius: 2,
+  scaleIconWrapSuccess: {
+    backgroundColor: '#dcfce7',
   },
-  quotaPill: {
+  capacityTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  capacitySubtitle: {
+    fontSize: 10.5,
+    fontWeight: '500',
+    color: '#64748b',
+    marginTop: 1,
+  },
+  capacityPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 8,
   },
-  quotaPillWarning: {
+  capacityPillWarning: {
     backgroundColor: '#fef3c7',
   },
-  quotaPillSuccess: {
+  capacityPillSuccess: {
     backgroundColor: '#d1fae5',
   },
-  quotaPillText: {
-    fontSize: 11,
+  capacityPillText: {
+    fontSize: 10.5,
     fontWeight: '800',
   },
-  quotaPillTextWarning: {
+  capacityPillTextWarning: {
     color: '#b45309',
   },
-  quotaPillTextSuccess: {
+  capacityPillTextSuccess: {
     color: '#065f46',
+  },
+  capacityTrack: {
+    height: 6,
+    backgroundColor: 'rgba(0,0,0,0.06)',
+    borderRadius: 999,
+    overflow: 'hidden',
+    marginVertical: 4,
+  },
+  capacityFill: {
+    height: '100%',
+    borderRadius: 999,
+  },
+  varietyChipsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 8,
+    gap: 4,
+  },
+  varietyChip: {
+    flex: 1,
+    paddingVertical: 5,
+    paddingHorizontal: 4,
+    borderRadius: 8,
+    backgroundColor: '#ffffff',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  varietyChipActive: {
+    backgroundColor: '#ecfdf5',
+    borderColor: '#059669',
+  },
+  varietyChipText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  varietyChipTextActive: {
+    color: '#065f46',
+    fontWeight: '800',
   },
   searchRow: {
     flexDirection: 'row',
