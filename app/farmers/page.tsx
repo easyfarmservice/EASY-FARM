@@ -7,6 +7,11 @@ import { Farmer } from '@/types/database';
 
 export const revalidate = 60;
 
+export const metadata = {
+  title: 'Meet Our Local Telangana Farmers | Easy Farm',
+  description: 'Meet the partner farmers in Chevella, Shankarpally & Rangareddy growing your fresh Sunday harvest vegetables with complete pricing transparency.',
+};
+
 export default async function FarmersPage() {
   const [farmers, payments] = await Promise.all([
     FarmerService.getActiveFarmers().catch(() => [] as Farmer[]),
