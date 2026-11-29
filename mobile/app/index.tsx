@@ -1320,7 +1320,7 @@ function MainAppFlow() {
 
           <TouchableOpacity
             style={styles.headerCoinsPill}
-            onPress={() => setMainTab('rewards')}
+            onPress={() => setMainTab('profile')}
             activeOpacity={0.85}
           >
             <Text style={styles.headerCoinsIcon}>🪙</Text>
@@ -1354,7 +1354,7 @@ function MainAppFlow() {
           <View style={styles.headerRightActions}>
             <TouchableOpacity
               style={styles.headerCoinsPill}
-              onPress={() => setMainTab('rewards')}
+              onPress={() => setMainTab('profile')}
               activeOpacity={0.85}
             >
               <Text style={styles.headerCoinsIcon}>🪙</Text>
@@ -1557,7 +1557,7 @@ function MainAppFlow() {
           {/* ── WEEKLY STREAK HERO CARD (Home Screen Preview matching design mockup) ── */}
           <TouchableOpacity
             style={styles.homeStreakCard}
-            onPress={() => setMainTab('rewards')}
+            onPress={() => setMainTab('profile')}
             activeOpacity={0.9}
           >
             {/* Subtle leaf accent */}
@@ -2200,17 +2200,6 @@ function MainAppFlow() {
             <Package size={20} color={mainTab === 'orders' ? '#047857' : '#94a3b8'} />
           </View>
           <Text style={[styles.navText, mainTab === 'orders' && styles.navTextActive]}>Orders</Text>
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.navItem}
-          onPress={() => setMainTab('rewards')}
-          activeOpacity={0.8}
-        >
-          <View style={[styles.navIconWrap, mainTab === 'rewards' && styles.navIconWrapActive]}>
-            <Gift size={20} color={mainTab === 'rewards' ? '#047857' : '#94a3b8'} />
-          </View>
-          <Text style={[styles.navText, mainTab === 'rewards' && styles.navTextActive]}>Rewards</Text>
         </TouchableOpacity>
 
         <TouchableOpacity
