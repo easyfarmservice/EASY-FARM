@@ -34,12 +34,6 @@ import {
   NetQuantityOption,
 } from '../services/productService';
 import { getNextDeliverySunday } from '../constants/delivery';
-import {
-  triggerLightHaptic,
-  triggerMediumHaptic,
-  triggerSuccessHaptic,
-  triggerSelectionHaptic,
-} from '../lib/haptics';
 import { ConfettiOverlay, ConfettiOverlayHandle } from './ConfettiOverlay';
 
 const { width } = Dimensions.get('window');
@@ -117,11 +111,10 @@ export function CustomBoxBuilderModal({
   const isMinMet = selectedCount >= minItems;
   const remainingNeeded = Math.max(0, minItems - selectedCount);
 
-  // Trigger celebration confetti & haptic when meeting minimum requirement
+  // Trigger celebration confetti when meeting minimum requirement
   const prevIsMinMetRef = useRef(isMinMet);
   useEffect(() => {
     if (!prevIsMinMetRef.current && isMinMet) {
-      triggerSuccessHaptic();
       confettiRef.current?.trigger();
     }
     prevIsMinMetRef.current = isMinMet;
@@ -250,7 +243,6 @@ export function CustomBoxBuilderModal({
   }, [products, packCounts, activeNetQuantities]);
 
   const updateCropCount = (id: string, delta: number) => {
-    triggerLightHaptic();
     setPackCounts((prev) => {
       const current = prev[id] || 0;
       const next = Math.max(0, current + delta);
@@ -264,7 +256,6 @@ export function CustomBoxBuilderModal({
   };
 
   const handleSelectNetQuantity = (prodId: string, label: string) => {
-    triggerSelectionHaptic();
     setActiveNetQuantities((prev) => ({
       ...prev,
       [prodId]: label,
@@ -355,7 +346,6 @@ export function CustomBoxBuilderModal({
 
   const handleConfirmAddToCart = () => {
     if (!customBoxPayload) return;
-    triggerMediumHaptic();
 
     if (onAutoSyncCustomBox) {
       onAutoSyncCustomBox(customBoxPayload);
@@ -487,7 +477,6 @@ export function CustomBoxBuilderModal({
               <TouchableOpacity
                 style={[styles.varietyChip, selectedCat === 'Leafy Greens' && styles.varietyChipActive]}
                 onPress={() => {
-                  triggerSelectionHaptic();
                   setSelectedCat(selectedCat === 'Leafy Greens' ? 'All' : 'Leafy Greens');
                 }}
               >
@@ -499,7 +488,6 @@ export function CustomBoxBuilderModal({
               <TouchableOpacity
                 style={[styles.varietyChip, selectedCat === 'Fresh Veggies' && styles.varietyChipActive]}
                 onPress={() => {
-                  triggerSelectionHaptic();
                   setSelectedCat(selectedCat === 'Fresh Veggies' ? 'All' : 'Fresh Veggies');
                 }}
               >
@@ -511,7 +499,6 @@ export function CustomBoxBuilderModal({
               <TouchableOpacity
                 style={[styles.varietyChip, selectedCat === 'Roots & Gourds' && styles.varietyChipActive]}
                 onPress={() => {
-                  triggerSelectionHaptic();
                   setSelectedCat(selectedCat === 'Roots & Gourds' ? 'All' : 'Roots & Gourds');
                 }}
               >
@@ -523,7 +510,6 @@ export function CustomBoxBuilderModal({
               <TouchableOpacity
                 style={[styles.varietyChip, selectedCat === 'Native & Exotics' && styles.varietyChipActive]}
                 onPress={() => {
-                  triggerSelectionHaptic();
                   setSelectedCat(selectedCat === 'Native & Exotics' ? 'All' : 'Native & Exotics');
                 }}
               >

@@ -77,13 +77,7 @@ import { getUserCurrentLocation } from '../src/services/locationService';
 import { fetchCustomerCoins, computeWeeklyStreak } from '../src/services/easyCoinsService';
 import { WeeklyStreakView } from '../src/components/WeeklyStreakView';
 import { OrderDetailModal } from '../src/components/OrderDetailModal';
-import { HarvestCountdownBanner } from '../src/components/HarvestCountdownBanner';
 import { ConfettiOverlay, ConfettiOverlayHandle } from '../src/components/ConfettiOverlay';
-import {
-  triggerLightHaptic,
-  triggerMediumHaptic,
-  triggerSuccessHaptic,
-} from '../src/lib/haptics';
 
 const { width } = Dimensions.get('window');
 const CARD_WIDTH = (width - 48) / 2;
@@ -561,7 +555,6 @@ function MainAppFlow() {
   const handleOrderSuccess = useCallback(async (orderId: string) => {
     setShowCheckout(false);
     setPlacedOrderId(orderId);
-    triggerSuccessHaptic();
     globalConfettiRef.current?.trigger();
     await reloadOrders();
   }, [reloadOrders]);
@@ -1521,9 +1514,6 @@ function MainAppFlow() {
       {/* ── SCREEN 8: HOME SCREEN ── */}
       {mainTab === 'home' && (
         <ScrollView style={{ flex: 1, backgroundColor: '#f8faf7' }} showsVerticalScrollIndicator={false}>
-          {/* Live Sunday Harvest Countdown Ritual Banner */}
-          <HarvestCountdownBanner onPress={() => setMainTab('shop')} />
-
           {/* Enhanced Modern Hero Banner */}
           <TouchableOpacity
             style={styles.homeHeroBanner}
@@ -2291,10 +2281,7 @@ function MainAppFlow() {
           <Animated.View style={{ transform: [{ scale: cartBounceAnim }] }}>
             <TouchableOpacity
               style={styles.globalFloatingCartBar}
-              onPress={() => {
-                triggerMediumHaptic();
-                setShowCheckout(true);
-              }}
+              onPress={() => setShowCheckout(true)}
               activeOpacity={0.9}
             >
               <View style={styles.floatingCartLeft}>
@@ -2323,10 +2310,7 @@ function MainAppFlow() {
       <View style={styles.navBar}>
         <TouchableOpacity
           style={styles.navItem}
-          onPress={() => {
-            triggerLightHaptic();
-            setMainTab('home');
-          }}
+          onPress={() => setMainTab('home')}
           activeOpacity={0.8}
         >
           <View style={[styles.navIconWrap, mainTab === 'home' && styles.navIconWrapActive]}>
@@ -2337,10 +2321,7 @@ function MainAppFlow() {
 
         <TouchableOpacity
           style={styles.navItem}
-          onPress={() => {
-            triggerLightHaptic();
-            setMainTab('shop');
-          }}
+          onPress={() => setMainTab('shop')}
           activeOpacity={0.8}
         >
           <View style={[styles.navIconWrap, mainTab === 'shop' && styles.navIconWrapActive]}>
@@ -2351,10 +2332,7 @@ function MainAppFlow() {
 
         <TouchableOpacity
           style={styles.navItem}
-          onPress={() => {
-            triggerLightHaptic();
-            setMainTab('orders');
-          }}
+          onPress={() => setMainTab('orders')}
           activeOpacity={0.8}
         >
           <View style={[styles.navIconWrap, mainTab === 'orders' && styles.navIconWrapActive]}>
@@ -2365,10 +2343,7 @@ function MainAppFlow() {
 
         <TouchableOpacity
           style={styles.navItem}
-          onPress={() => {
-            triggerLightHaptic();
-            setMainTab('profile');
-          }}
+          onPress={() => setMainTab('profile')}
           activeOpacity={0.8}
         >
           <View style={[styles.navIconWrap, mainTab === 'profile' && styles.navIconWrapActive]}>
