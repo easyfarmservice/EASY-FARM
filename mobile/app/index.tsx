@@ -1496,7 +1496,7 @@ function MainAppFlow() {
           <View style={styles.homeBrandHeader}>
             <View style={styles.homeBrandLeft}>
               <Image
-                source={require('../assets/logo-icon.png')}
+                source={require('../assets/home-brand-logo.png')}
                 style={styles.homeBrandLogo}
                 resizeMode="contain"
               />
@@ -1598,20 +1598,10 @@ function MainAppFlow() {
             onPress={() => setMainTab('shop')}
             activeOpacity={0.92}
           >
-            <View style={styles.heroTextBox}>
-              <Text style={styles.heroTitle}>Freshness,{'\n'}delivered{'\n'}differently.</Text>
-              <Text style={styles.heroSub}>
-                Farm-fresh vegetables,{'\n'}delivered to your home.
-              </Text>
-              <View style={styles.heroCtaBtn}>
-                <Text style={styles.heroCtaBtnText}>Build Your Harvest Box</Text>
-                <ArrowRight size={13} color="#ffffff" />
-              </View>
-            </View>
             <Image
-              source={require('../assets/hero-vegetables.png')}
-              style={styles.heroBannerImg}
-              resizeMode="contain"
+              source={require('../assets/home-hero-banner.png')}
+              style={styles.homeHeroBannerImg}
+              resizeMode="cover"
             />
           </TouchableOpacity>
 
@@ -1640,13 +1630,10 @@ function MainAppFlow() {
             <View style={styles.basketCard}>
               <View style={styles.basketImgContainer}>
                 <Image
-                  source={require('../assets/staple-box.jpg')}
+                  source={require('../assets/staple-card-img.png')}
                   style={styles.basketImg}
                   resizeMode="cover"
                 />
-                <View style={styles.basketBadgePopular}>
-                  <Text style={styles.basketBadgeText}>★ Popular</Text>
-                </View>
               </View>
 
               <View style={styles.basketCardContent}>
@@ -1678,13 +1665,10 @@ function MainAppFlow() {
             <View style={styles.basketCard}>
               <View style={styles.basketImgContainer}>
                 <Image
-                  source={require('../assets/custom-box.jpg')}
+                  source={require('../assets/custom-card-img.png')}
                   style={styles.basketImg}
                   resizeMode="cover"
                 />
-                <View style={styles.basketBadgeBuild}>
-                  <Text style={styles.basketBadgeText}>★ Build Your Own</Text>
-                </View>
               </View>
 
               <View style={styles.basketCardContent}>
@@ -1717,7 +1701,11 @@ function MainAppFlow() {
             <View style={styles.streakLeftCol}>
               <View style={styles.streakTopRow}>
                 <View style={styles.streakTrophyHalo}>
-                  <Text style={{ fontSize: 28 }}>🏆</Text>
+                  <Image
+                    source={require('../assets/streak-trophy.png')}
+                    style={styles.streakTrophyImg}
+                    resizeMode="contain"
+                  />
                 </View>
 
                 <View style={{ flex: 1 }}>
@@ -3741,63 +3729,21 @@ const styles = StyleSheet.create({
     borderColor: '#e2e8f0',
   },
   homeHeroBanner: {
-    backgroundColor: '#ebf8ee',
-    borderRadius: 22,
     marginHorizontal: 16,
     marginTop: 10,
+    borderRadius: 20,
     overflow: 'hidden',
-    position: 'relative',
-    height: 156,
-    borderWidth: 1,
-    borderColor: '#d1fae5',
     shadowColor: '#047857',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.08,
-    shadowRadius: 10,
-    elevation: 3,
+    shadowOpacity: 0.12,
+    shadowRadius: 8,
+    elevation: 4,
+    backgroundColor: '#ebf8ee',
   },
-  heroTextBox: {
-    padding: 16,
-    width: '64%',
-    zIndex: 1,
-    justifyContent: 'center',
-    height: '100%',
-  },
-  heroTitle: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: '#064e3b',
-    lineHeight: 23,
-    letterSpacing: -0.3,
-  },
-  heroSub: {
-    fontSize: 11,
-    color: '#334155',
-    marginTop: 4,
-    lineHeight: 15,
-  },
-  heroCtaBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#064e3b',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+  homeHeroBannerImg: {
+    width: '100%',
+    height: 168,
     borderRadius: 20,
-    alignSelf: 'flex-start',
-    marginTop: 8,
-    gap: 4,
-  },
-  heroCtaBtnText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#ffffff',
-  },
-  heroBannerImg: {
-    position: 'absolute',
-    right: -10,
-    bottom: -15,
-    width: 155,
-    height: 155,
   },
   carouselDotsRow: {
     flexDirection: 'row',
@@ -3969,6 +3915,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingTop: 2,
+  },
+  streakTrophyImg: {
+    width: 44,
+    height: 44,
   },
   streakBadgePill: {
     backgroundColor: '#dcfce7',
