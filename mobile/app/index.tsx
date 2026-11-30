@@ -1626,8 +1626,12 @@ function MainAppFlow() {
 
           {/* Two Equal Basket Cards */}
           <View style={styles.basketsRow}>
-            {/* 1. Staple Box Card */}
-            <View style={styles.basketCard}>
+            {/* 1. Staple Box Card - Clickable anywhere on the card to open Staple Customizer */}
+            <TouchableOpacity
+              style={styles.basketCard}
+              onPress={() => setShowStapleCustomizer(true)}
+              activeOpacity={0.88}
+            >
               <View style={styles.basketImgContainer}>
                 <Image
                   source={require('../assets/staple-card-img.png')}
@@ -1650,19 +1654,19 @@ function MainAppFlow() {
 
                 <Text style={styles.basketPrice}>₹{stapleBox.price}</Text>
 
-                <TouchableOpacity
-                  style={styles.basketCtaBtn}
-                  onPress={() => setShowStapleCustomizer(true)}
-                  activeOpacity={0.85}
-                >
+                <View style={styles.basketCtaBtn}>
                   <ShoppingCart size={13} color="#ffffff" />
                   <Text style={styles.basketCtaBtnText}>Customize & Add</Text>
-                </TouchableOpacity>
+                </View>
               </View>
-            </View>
+            </TouchableOpacity>
 
-            {/* 2. Custom Box Card */}
-            <View style={styles.basketCard}>
+            {/* 2. Custom Box Card - Clickable anywhere on the card to open Custom Box Builder */}
+            <TouchableOpacity
+              style={styles.basketCard}
+              onPress={() => setMainTab('shop')}
+              activeOpacity={0.88}
+            >
               <View style={styles.basketImgContainer}>
                 <Image
                   source={require('../assets/custom-card-img.png')}
@@ -1684,20 +1688,20 @@ function MainAppFlow() {
                   {getItemQuantity(customBox.id) > 0 ? `₹${customBoxPriceInCart}` : '₹0'}
                 </Text>
 
-                <TouchableOpacity
-                  style={styles.basketCtaBtn}
-                  onPress={() => setMainTab('shop')}
-                  activeOpacity={0.85}
-                >
+                <View style={styles.basketCtaBtn}>
                   <ShoppingCart size={13} color="#ffffff" />
                   <Text style={styles.basketCtaBtnText}>Select Veggies</Text>
-                </TouchableOpacity>
+                </View>
               </View>
-            </View>
+            </TouchableOpacity>
           </View>
 
-          {/* ── WEEKLY STREAK CARD matching reference screenshot ── */}
-          <View style={styles.homeStreakCard}>
+          {/* ── WEEKLY STREAK CARD matching reference screenshot - Clickable anywhere ── */}
+          <TouchableOpacity
+            style={styles.homeStreakCard}
+            onPress={() => setMainTab('profile')}
+            activeOpacity={0.88}
+          >
             <View style={styles.streakLeftCol}>
               <View style={styles.streakTopRow}>
                 <View style={styles.streakTrophyHalo}>
@@ -1795,7 +1799,7 @@ function MainAppFlow() {
                 <ArrowRight size={10} color="#047857" />
               </TouchableOpacity>
             </View>
-          </View>
+          </TouchableOpacity>
 
           {/* ── HOW EASY FARM WORKS matching reference screenshot ── */}
           <View style={styles.howWorksCard}>
