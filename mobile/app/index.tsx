@@ -55,6 +55,13 @@ import {
   Edit3,
   Lightbulb,
   MessageSquare,
+  Sprout,
+  Tractor,
+  Trophy,
+  Lock,
+  ShoppingCart,
+  ArrowRight,
+  ArrowLeftRight,
 } from 'lucide-react-native';
 import { CartProvider, useCart } from '../src/context/CartContext';
 import { INITIAL_PRODUCTS, ProductItem } from '../src/data/initialProducts';
@@ -1483,6 +1490,61 @@ function MainAppFlow() {
             </Text>
           </TouchableOpacity>
         </View>
+      ) : mainTab === 'home' ? (
+        <View style={styles.homeHeaderContainer}>
+          {/* Top Brand Bar */}
+          <View style={styles.homeBrandHeader}>
+            <View style={styles.homeBrandLeft}>
+              <Image
+                source={require('../assets/logo-icon.png')}
+                style={styles.homeBrandLogo}
+                resizeMode="contain"
+              />
+              <View>
+                <Text style={styles.homeBrandTitle}>Easy Farm</Text>
+                <Text style={styles.homeBrandTagline}>Freshness, delivered differently.</Text>
+              </View>
+            </View>
+
+            <View style={styles.headerRightActions}>
+              <TouchableOpacity
+                style={styles.headerCoinsPill}
+                onPress={() => setMainTab('profile')}
+                activeOpacity={0.85}
+              >
+                <Text style={styles.headerCoinsIcon}>🪙</Text>
+                <Text style={styles.headerCoinsText}>
+                  <Text style={{ fontWeight: '800' }}>{userCoins}</Text> Coins
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.headerBellBtn}
+                onPress={() => setShowNotificationsModal(true)}
+                activeOpacity={0.8}
+              >
+                <Bell size={18} color="#0f172a" />
+                <View style={styles.headerBellDot} />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* Delivery Location Card directly below Brand Bar */}
+          <TouchableOpacity
+            style={styles.homeDeliverToCard}
+            onPress={() => setCurrentScreen('map_confirm')}
+            activeOpacity={0.85}
+          >
+            <MapPin size={18} color="#047857" style={{ marginRight: 8 }} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.homeDeliverToLabel}>Deliver to</Text>
+              <Text style={styles.homeDeliverToAddress} numberOfLines={1}>
+                {selectedAddress || 'Gachibowli, Hyderabad'}
+              </Text>
+            </View>
+            <ChevronDown size={16} color="#047857" />
+          </TouchableOpacity>
+        </View>
       ) : (
         <View style={styles.mainHeader}>
           <TouchableOpacity
@@ -1504,7 +1566,6 @@ function MainAppFlow() {
             </View>
           </TouchableOpacity>
 
-          {/* TOP RIGHT: Easy Coins pill placed directly to the left of the notification bell */}
           <View style={styles.headerRightActions}>
             <TouchableOpacity
               style={styles.headerCoinsPill}
@@ -1519,7 +1580,7 @@ function MainAppFlow() {
 
             <TouchableOpacity
               style={styles.bellBtn}
-              onPress={() => Alert.alert('Next Sunday Harvest', `${sundayInfo.dateString}\nFresh vegetables harvested Sunday morning for Pocharam & Ghatkesar.`)}
+              onPress={() => setShowNotificationsModal(true)}
               activeOpacity={0.8}
             >
               <Bell size={18} color="#0f172a" />
@@ -1530,7 +1591,7 @@ function MainAppFlow() {
 
       {/* ── SCREEN 8: HOME SCREEN ── */}
       {mainTab === 'home' && (
-        <ScrollView style={{ flex: 1, backgroundColor: '#f8faf7' }} showsVerticalScrollIndicator={false}>
+        <ScrollView style={{ flex: 1, backgroundColor: '#fcfdfa' }} showsVerticalScrollIndicator={false}>
           {/* Enhanced Modern Hero Banner */}
           <TouchableOpacity
             style={styles.homeHeroBanner}
@@ -1538,17 +1599,13 @@ function MainAppFlow() {
             activeOpacity={0.92}
           >
             <View style={styles.heroTextBox}>
-              <View style={styles.heroBadgeRow}>
-                <Sparkles size={11} color="#fef08a" />
-                <Text style={styles.heroBadgeText}>SUNDAY HARVEST • 100% PESTICIDE-FREE</Text>
-              </View>
-              <Text style={styles.heroTitle}>Freshness, delivered differently.</Text>
+              <Text style={styles.heroTitle}>Freshness,{'\n'}delivered{'\n'}differently.</Text>
               <Text style={styles.heroSub}>
-                Farm-picked Sunday morning for Pocharam & Ghatkesar.
+                Farm-fresh vegetables,{'\n'}delivered to your home.
               </Text>
-              <View style={styles.heroCtaPill}>
-                <Text style={styles.heroCtaPillText}>Build Your Harvest Box</Text>
-                <ChevronRight size={12} color="#064e3b" />
+              <View style={styles.heroCtaBtn}>
+                <Text style={styles.heroCtaBtnText}>Build Your Harvest Box</Text>
+                <ArrowRight size={13} color="#ffffff" />
               </View>
             </View>
             <Image
@@ -1558,221 +1615,247 @@ function MainAppFlow() {
             />
           </TouchableOpacity>
 
-          {/* Dynamic Baskets Section */}
+          {/* Carousel Pagination Dots */}
+          <View style={styles.carouselDotsRow}>
+            <View style={styles.carouselDotActive} />
+            <View style={styles.carouselDotInactive} />
+            <View style={styles.carouselDotInactive} />
+          </View>
+
+          {/* Section: Choose Your Harvest Box */}
           <View style={styles.sectionHeaderRow}>
-            <Text style={styles.homeSectionTitle}>Farm Harvest Boxes</Text>
-            <TouchableOpacity onPress={() => setMainTab('shop')}>
-              <Text style={styles.seeAllText}>Explore All</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* Dynamic Farm Harvest Boxes */}
-          <View style={styles.basketsRow}>
-            {/* 1. Staple Box Card (with database fixed veggies + 3 swaps, NO veggie emojis) */}
+            <Text style={styles.homeSectionTitle}>Choose Your Harvest Box</Text>
             <TouchableOpacity
-              style={styles.basketCard}
-              onPress={() => setShowStapleCustomizer(true)}
-              activeOpacity={0.88}
-            >
-              <Image
-                source={require('../assets/staple-box.jpg')}
-                style={styles.basketImg}
-                resizeMode="cover"
-              />
-              <View style={styles.basketBadgeRow}>
-                <Text style={styles.basketTitle}>Staple Box</Text>
-                <View style={styles.fixedPill}>
-                  <Text style={styles.fixedPillText}>5 ITEMS • 3 SWAPS</Text>
-                </View>
-              </View>
-
-              {/* Fixed Veggies List directly matching the database without emojis */}
-              <View style={styles.fixedVeggiesList}>
-                {(stapleBox.items && stapleBox.items.length > 0
-                  ? stapleBox.items
-                  : [
-                      { name: 'Country Tomato', quantity: '1 kg' },
-                      { name: 'Red Onion', quantity: '1.5 kg' },
-                      { name: 'Potato', quantity: '2 kg' },
-                      { name: 'Fresh Palak (Spinach)', quantity: '2 bunches' },
-                      { name: 'Lady Finger (Bhindi)', quantity: '0.5 kg' },
-                    ]
-                ).map((v, idx) => (
-                  <Text key={idx} style={styles.fixedVeggieItem} numberOfLines={1}>
-                    {v.name} • {v.quantity}
-                  </Text>
-                ))}
-              </View>
-
-              <View style={styles.basketFooter}>
-                <View>
-                  <Text style={styles.basketPrice}>₹{stapleBox.price}</Text>
-                  <Text style={styles.basketMarketPrice}>
-                    ₹{stapleBox.compare_at_price || Math.round(stapleBox.price * 1.25)}
-                  </Text>
-                </View>
-
-                {getItemQuantity(stapleBox.id) === 0 ? (
-                  <TouchableOpacity
-                    style={styles.boxActionBtn}
-                    onPress={() => setShowStapleCustomizer(true)}
-                    activeOpacity={0.85}
-                  >
-                    <Plus size={13} color="#ffffff" />
-                    <Text style={styles.boxActionBtnText}>Customize & Add</Text>
-                  </TouchableOpacity>
-                ) : (
-                  <View style={styles.boxStepper}>
-                    <TouchableOpacity
-                      style={styles.boxStepBtn}
-                      onPress={() => updateQuantity(stapleBox.id, getItemQuantity(stapleBox.id) - 1)}
-                    >
-                      <Minus size={11} color="#ffffff" />
-                    </TouchableOpacity>
-                    <Text style={styles.boxQtyText}>{getItemQuantity(stapleBox.id)}</Text>
-                    <TouchableOpacity
-                      style={styles.boxStepBtn}
-                      onPress={() => updateQuantity(stapleBox.id, getItemQuantity(stapleBox.id) + 1)}
-                    >
-                      <Plus size={11} color="#ffffff" />
-                    </TouchableOpacity>
-                  </View>
-                )}
-              </View>
-            </TouchableOpacity>
-
-            {/* 2. Custom Box Card (Min 4 crops builder, initially ₹0, NO emojis) */}
-            <TouchableOpacity
-              style={styles.basketCard}
               onPress={() => setMainTab('shop')}
-              activeOpacity={0.88}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}
             >
-              <Image
-                source={require('../assets/custom-box.jpg')}
-                style={styles.basketImg}
-                resizeMode="cover"
-              />
-              <View style={styles.basketBadgeRow}>
-                <Text style={styles.basketTitle}>Custom Box</Text>
-                <View style={[styles.fixedPill, { backgroundColor: '#fef3c7' }]}>
-                  <Text style={[styles.fixedPillText, { color: '#b45309' }]}>MIN 4 CROPS</Text>
-                </View>
-              </View>
-
-              {/* Highlights for Custom Box without emojis */}
-              <View style={styles.fixedVeggiesList}>
-                <Text style={styles.fixedVeggieItem} numberOfLines={1}>• Pick any fresh vegetables</Text>
-                <Text style={styles.fixedVeggieItem} numberOfLines={1}>• Custom weights: 250g, 500g, 1kg, 2kg</Text>
-                <Text style={styles.fixedVeggieItem} numberOfLines={1}>• Min 4 items required to build</Text>
-                <Text style={styles.fixedVeggieItem} numberOfLines={1}>• Pay only for what you pick</Text>
-                <Text style={styles.fixedVeggieItem} numberOfLines={1}>• Harvested fresh on Sunday</Text>
-              </View>
-
-              <View style={styles.basketFooter}>
-                <View>
-                  <Text style={styles.basketPrice}>
-                    {getItemQuantity(customBox.id) > 0 ? `₹${customBoxPriceInCart}` : '₹0'}
-                  </Text>
-                  <Text style={styles.basketMarketPrice}>
-                    {getItemQuantity(customBox.id) > 0 ? 'Custom Box' : 'Starts at ₹0'}
-                  </Text>
-                </View>
-
-                {getItemQuantity(customBox.id) === 0 ? (
-                  <TouchableOpacity
-                    style={styles.boxActionBtn}
-                    onPress={() => setMainTab('shop')}
-                    activeOpacity={0.85}
-                  >
-                    <Plus size={13} color="#ffffff" />
-                    <Text style={styles.boxActionBtnText}>Select Veggies</Text>
-                  </TouchableOpacity>
-                ) : (
-                  <View style={styles.boxStepper}>
-                    <TouchableOpacity
-                      style={styles.boxStepBtn}
-                      onPress={() => updateQuantity(customBox.id, getItemQuantity(customBox.id) - 1)}
-                    >
-                      <Minus size={11} color="#ffffff" />
-                    </TouchableOpacity>
-                    <Text style={styles.boxQtyText}>{getItemQuantity(customBox.id)}</Text>
-                    <TouchableOpacity
-                      style={styles.boxStepBtn}
-                      onPress={() => updateQuantity(customBox.id, getItemQuantity(customBox.id) + 1)}
-                    >
-                      <Plus size={11} color="#ffffff" />
-                    </TouchableOpacity>
-                  </View>
-                )}
-              </View>
+              <Text style={styles.seeAllText}>Explore All</Text>
+              <ArrowRight size={12} color="#047857" />
             </TouchableOpacity>
           </View>
 
-          {/* ── WEEKLY STREAK HERO CARD (Home Screen Preview matching design mockup) ── */}
-          <TouchableOpacity
-            style={styles.homeStreakCard}
-            onPress={() => setMainTab('profile')}
-            activeOpacity={0.9}
-          >
-            {/* Subtle leaf accent */}
-            <View style={styles.homeStreakDecoLeaf} />
-
-            <View style={styles.homeStreakLeft}>
-              <View style={styles.homeStreakBadge}>
-                <Text style={styles.homeStreakBadgeStar}>⭐</Text>
-                <Text style={styles.homeStreakBadgeText}>Weekly Streak</Text>
+          {/* Two Equal Basket Cards */}
+          <View style={styles.basketsRow}>
+            {/* 1. Staple Box Card */}
+            <View style={styles.basketCard}>
+              <View style={styles.basketImgContainer}>
+                <Image
+                  source={require('../assets/staple-box.jpg')}
+                  style={styles.basketImg}
+                  resizeMode="cover"
+                />
+                <View style={styles.basketBadgePopular}>
+                  <Text style={styles.basketBadgeText}>★ Popular</Text>
+                </View>
               </View>
-              <Text style={styles.homeStreakTitle}>
-                {(typeof streakInfo.currentStreak === 'number' ? streakInfo.currentStreak : 0) === 0
-                  ? 'Start your streak\nwith Easy Farm!'
-                  : 'Keep ordering\nwith Easy Farm!'}
-              </Text>
-              <Text style={styles.homeStreakSub}>
-                {(typeof streakInfo.currentStreak === 'number' ? streakInfo.currentStreak : 0) === 0
-                  ? 'Complete your 1st order to start your weekly streak.'
-                  : 'Complete 1 weekly order to maintain your streak.'}
-              </Text>
+
+              <View style={styles.basketCardContent}>
+                <Text style={styles.basketTitle}>Staple Box</Text>
+                <Text style={styles.basketSubtitle}>Your weekly essentials</Text>
+
+                <View style={styles.basketSpecsPill}>
+                  <Sprout size={11} color="#047857" />
+                  <Text style={styles.basketSpecsText}>5 Items</Text>
+                  <Text style={styles.basketSpecsDot}>•</Text>
+                  <ArrowLeftRight size={10} color="#047857" />
+                  <Text style={styles.basketSpecsText}>3 Swaps</Text>
+                </View>
+
+                <Text style={styles.basketPrice}>₹{stapleBox.price}</Text>
+
+                <TouchableOpacity
+                  style={styles.basketCtaBtn}
+                  onPress={() => setShowStapleCustomizer(true)}
+                  activeOpacity={0.85}
+                >
+                  <ShoppingCart size={13} color="#ffffff" />
+                  <Text style={styles.basketCtaBtnText}>Customize & Add</Text>
+                </TouchableOpacity>
+              </View>
             </View>
 
-            <View style={styles.homeStreakDivider} />
+            {/* 2. Custom Box Card */}
+            <View style={styles.basketCard}>
+              <View style={styles.basketImgContainer}>
+                <Image
+                  source={require('../assets/custom-box.jpg')}
+                  style={styles.basketImg}
+                  resizeMode="cover"
+                />
+                <View style={styles.basketBadgeBuild}>
+                  <Text style={styles.basketBadgeText}>★ Build Your Own</Text>
+                </View>
+              </View>
 
-            <View style={styles.homeStreakRight}>
-              <Text style={styles.homeStreakCount}>
-                {typeof streakInfo.currentStreak === 'number' ? streakInfo.currentStreak : 0}
-              </Text>
-              <Text style={styles.homeStreakUnit}>
-                {(typeof streakInfo.currentStreak === 'number' ? streakInfo.currentStreak : 0) === 1 ? 'Week' : 'Weeks'}
-              </Text>
-              <Text style={styles.homeStreakLabel}>Current Streak</Text>
-              <View style={styles.homeStreakLink}>
-                <Text style={styles.homeStreakLinkText}>Journey ›</Text>
+              <View style={styles.basketCardContent}>
+                <Text style={styles.basketTitle}>Custom Box</Text>
+                <Text style={styles.basketSubtitle}>Choose what you need</Text>
+
+                <View style={styles.basketSpecsPill}>
+                  <Sprout size={11} color="#047857" />
+                  <Text style={styles.basketSpecsText}>Min 4 Crops</Text>
+                </View>
+
+                <Text style={styles.basketPrice}>
+                  {getItemQuantity(customBox.id) > 0 ? `₹${customBoxPriceInCart}` : '₹0'}
+                </Text>
+
+                <TouchableOpacity
+                  style={styles.basketCtaBtn}
+                  onPress={() => setMainTab('shop')}
+                  activeOpacity={0.85}
+                >
+                  <ShoppingCart size={13} color="#ffffff" />
+                  <Text style={styles.basketCtaBtnText}>Select Veggies</Text>
+                </TouchableOpacity>
               </View>
             </View>
-          </TouchableOpacity>
+          </View>
 
-          {/* How Easy Farm Works */}
+          {/* ── WEEKLY STREAK CARD matching reference screenshot ── */}
+          <View style={styles.homeStreakCard}>
+            <View style={styles.streakLeftCol}>
+              <View style={styles.streakTopRow}>
+                <View style={styles.streakTrophyHalo}>
+                  <Text style={{ fontSize: 28 }}>🏆</Text>
+                </View>
+
+                <View style={{ flex: 1 }}>
+                  <View style={styles.streakBadgePill}>
+                    <Text style={styles.streakBadgeText}>Weekly Streak</Text>
+                  </View>
+                  <Text style={styles.streakHeading}>Keep your streak alive!</Text>
+                  <Text style={styles.streakSubHeading}>
+                    Complete <Text style={styles.streakSubUnderline}>1 more</Text> order this week
+                  </Text>
+                </View>
+              </View>
+
+              {/* Horizontal 4-Week Progress Timeline */}
+              <View style={styles.streakTimelineRow}>
+                {/* Week 1 */}
+                <View style={styles.streakTimelineNode}>
+                  <View style={[styles.timelineCircle, (streakInfo.currentStreak || 3) >= 1 ? styles.streakCircleDone : styles.streakCircleLocked]}>
+                    {(streakInfo.currentStreak || 3) >= 1 ? (
+                      <Check size={11} color="#ffffff" strokeWidth={3} />
+                    ) : (
+                      <Lock size={9} color="#64748b" />
+                    )}
+                  </View>
+                  <Text style={styles.timelineLabel}>Week 1</Text>
+                </View>
+
+                {/* Line 1 */}
+                <View style={[styles.timelineLine, (streakInfo.currentStreak || 3) >= 2 ? styles.timelineLineDone : styles.timelineLinePending]} />
+
+                {/* Week 2 */}
+                <View style={styles.streakTimelineNode}>
+                  <View style={[styles.timelineCircle, (streakInfo.currentStreak || 3) >= 2 ? styles.streakCircleDone : styles.streakCircleLocked]}>
+                    {(streakInfo.currentStreak || 3) >= 2 ? (
+                      <Check size={11} color="#ffffff" strokeWidth={3} />
+                    ) : (
+                      <Lock size={9} color="#64748b" />
+                    )}
+                  </View>
+                  <Text style={styles.timelineLabel}>Week 2</Text>
+                </View>
+
+                {/* Line 2 */}
+                <View style={[styles.timelineLine, (streakInfo.currentStreak || 3) >= 3 ? styles.timelineLineDone : styles.timelineLinePending]} />
+
+                {/* Week 3 */}
+                <View style={styles.streakTimelineNode}>
+                  <View style={[styles.timelineCircle, (streakInfo.currentStreak || 3) >= 3 ? styles.streakCircleDone : styles.streakCircleLocked]}>
+                    {(streakInfo.currentStreak || 3) >= 3 ? (
+                      <Check size={11} color="#ffffff" strokeWidth={3} />
+                    ) : (
+                      <Lock size={9} color="#64748b" />
+                    )}
+                  </View>
+                  <Text style={styles.timelineLabel}>Week 3</Text>
+                </View>
+
+                {/* Line 3 */}
+                <View style={[styles.timelineLine, (streakInfo.currentStreak || 3) >= 4 ? styles.timelineLineDone : styles.timelineLinePending]} />
+
+                {/* Week 4 */}
+                <View style={styles.streakTimelineNode}>
+                  <View style={[styles.timelineCircle, (streakInfo.currentStreak || 3) >= 4 ? styles.streakCircleDone : styles.streakCircleLocked]}>
+                    {(streakInfo.currentStreak || 3) >= 4 ? (
+                      <Check size={11} color="#ffffff" strokeWidth={3} />
+                    ) : (
+                      <Lock size={9} color="#64748b" />
+                    )}
+                  </View>
+                  <Text style={styles.timelineLabel}>Week 4</Text>
+                </View>
+              </View>
+            </View>
+
+            {/* Streak Right Stat Column */}
+            <View style={styles.streakRightCol}>
+              <Text style={styles.streakBigNumber}>
+                {streakInfo.currentStreak && streakInfo.currentStreak > 0 ? streakInfo.currentStreak : 3}
+              </Text>
+              <Text style={styles.streakBigUnit}>Weeks</Text>
+              <TouchableOpacity
+                style={styles.streakJourneyBtn}
+                onPress={() => setMainTab('profile')}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.streakJourneyBtnText}>View Journey</Text>
+                <ArrowRight size={10} color="#047857" />
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {/* ── HOW EASY FARM WORKS matching reference screenshot ── */}
           <View style={styles.howWorksCard}>
-            <Text style={styles.howWorksTitle}>How Easy Farm Works</Text>
-            <View style={styles.howWorksSteps}>
-              <View style={styles.stepCol}>
-                <View style={styles.stepCircle}>
-                  <ShoppingBag size={18} color="#065f46" />
-                </View>
-                <Text style={styles.stepLabel}>Select Basket</Text>
+            <View style={styles.howWorksHeaderRow}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Sprout size={16} color="#047857" />
+                <Text style={styles.howWorksTitle}>How Easy Farm Works</Text>
               </View>
-              <Text style={styles.stepArrow}>➔</Text>
-              <View style={styles.stepCol}>
-                <View style={styles.stepCircle}>
-                  <Package size={18} color="#065f46" />
+              <Text style={styles.howWorksSubtitle}>Simple. Fresh. Convenient.</Text>
+            </View>
+
+            <View style={styles.howWorksStepsRow}>
+              {/* Step 1 */}
+              <View style={styles.howWorksStepCol}>
+                <View style={styles.howWorksStepCircle}>
+                  <Sprout size={20} color="#047857" />
                 </View>
-                <Text style={styles.stepLabel}>We Deliver</Text>
+                <Text style={styles.howWorksStepLabel}>Choose{'\n'}Vegetables</Text>
               </View>
-              <Text style={styles.stepArrow}>➔</Text>
-              <View style={styles.stepCol}>
-                <View style={styles.stepCircle}>
-                  <CheckCircle size={18} color="#065f46" />
+
+              <Text style={styles.howWorksStepArrow}>→</Text>
+
+              {/* Step 2 */}
+              <View style={styles.howWorksStepCol}>
+                <View style={styles.howWorksStepCircle}>
+                  <Tractor size={20} color="#047857" />
                 </View>
-                <Text style={styles.stepLabel}>Enjoy Fresh</Text>
+                <Text style={styles.howWorksStepLabel}>Harvest{'\n'}Fresh</Text>
+              </View>
+
+              <Text style={styles.howWorksStepArrow}>→</Text>
+
+              {/* Step 3 */}
+              <View style={styles.howWorksStepCol}>
+                <View style={styles.howWorksStepCircle}>
+                  <Package size={20} color="#047857" />
+                </View>
+                <Text style={styles.howWorksStepLabel}>Pack{'\n'}Carefully</Text>
+              </View>
+
+              <Text style={styles.howWorksStepArrow}>→</Text>
+
+              {/* Step 4 */}
+              <View style={styles.howWorksStepCol}>
+                <View style={styles.howWorksStepCircle}>
+                  <Truck size={20} color="#047857" />
+                </View>
+                <Text style={styles.howWorksStepLabel}>Deliver{'\n'}at Your Door</Text>
               </View>
             </View>
           </View>
@@ -2331,9 +2414,10 @@ function MainAppFlow() {
           activeOpacity={0.8}
         >
           <View style={[styles.navIconWrap, mainTab === 'home' && styles.navIconWrapActive]}>
-            <Home size={20} color={mainTab === 'home' ? '#047857' : '#94a3b8'} />
+            <Home size={22} color={mainTab === 'home' ? '#047857' : '#94a3b8'} />
           </View>
           <Text style={[styles.navText, mainTab === 'home' && styles.navTextActive]}>Home</Text>
+          {mainTab === 'home' && <View style={styles.navActiveIndicator} />}
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -2342,9 +2426,10 @@ function MainAppFlow() {
           activeOpacity={0.8}
         >
           <View style={[styles.navIconWrap, mainTab === 'shop' && styles.navIconWrapActive]}>
-            <ShoppingBag size={20} color={mainTab === 'shop' ? '#047857' : '#94a3b8'} />
+            <ShoppingBag size={22} color={mainTab === 'shop' ? '#047857' : '#94a3b8'} />
           </View>
           <Text style={[styles.navText, mainTab === 'shop' && styles.navTextActive]}>Shop</Text>
+          {mainTab === 'shop' && <View style={styles.navActiveIndicator} />}
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -2353,9 +2438,10 @@ function MainAppFlow() {
           activeOpacity={0.8}
         >
           <View style={[styles.navIconWrap, mainTab === 'orders' && styles.navIconWrapActive]}>
-            <Package size={20} color={mainTab === 'orders' ? '#047857' : '#94a3b8'} />
+            <Package size={22} color={mainTab === 'orders' ? '#047857' : '#94a3b8'} />
           </View>
           <Text style={[styles.navText, mainTab === 'orders' && styles.navTextActive]}>Orders</Text>
+          {mainTab === 'orders' && <View style={styles.navActiveIndicator} />}
         </TouchableOpacity>
 
         <TouchableOpacity
@@ -2364,9 +2450,10 @@ function MainAppFlow() {
           activeOpacity={0.8}
         >
           <View style={[styles.navIconWrap, mainTab === 'profile' && styles.navIconWrapActive]}>
-            <User size={20} color={mainTab === 'profile' ? '#047857' : '#94a3b8'} />
+            <User size={22} color={mainTab === 'profile' ? '#047857' : '#94a3b8'} />
           </View>
           <Text style={[styles.navText, mainTab === 'profile' && styles.navTextActive]}>Profile</Text>
+          {mainTab === 'profile' && <View style={styles.navActiveIndicator} />}
         </TouchableOpacity>
       </View>
 
@@ -3500,6 +3587,108 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: '#0f172a',
   },
+  homeHeaderContainer: {
+    backgroundColor: '#ffffff',
+    paddingHorizontal: 16,
+    paddingTop: 8,
+    paddingBottom: 10,
+  },
+  homeBrandHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8,
+  },
+  homeBrandLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  homeBrandLogo: {
+    width: 32,
+    height: 32,
+    resizeMode: 'contain',
+  },
+  homeBrandTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#064e3b',
+    letterSpacing: -0.3,
+  },
+  homeBrandTagline: {
+    fontSize: 11,
+    fontWeight: '500',
+    color: '#15803d',
+    marginTop: -1,
+  },
+  headerRightActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  headerCoinsPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#fffbeb',
+    borderWidth: 1,
+    borderColor: '#fef3c7',
+    paddingVertical: 5,
+    paddingHorizontal: 10,
+    borderRadius: 20,
+    gap: 4,
+    shadowColor: '#f59e0b',
+    shadowOpacity: 0.08,
+    shadowRadius: 3,
+    elevation: 1,
+  },
+  headerCoinsIcon: {
+    fontSize: 13,
+  },
+  headerCoinsText: {
+    fontSize: 11.5,
+    color: '#0f172a',
+    fontWeight: '700',
+  },
+  headerBellBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#ffffff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#e2e8f0',
+    position: 'relative',
+  },
+  headerBellDot: {
+    position: 'absolute',
+    top: 6,
+    right: 7,
+    width: 7,
+    height: 7,
+    borderRadius: 3.5,
+    backgroundColor: '#ef4444',
+  },
+  homeDeliverToCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#ecfdf5',
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#d1fae5',
+  },
+  homeDeliverToLabel: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: '#047857',
+  },
+  homeDeliverToAddress: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
   mainHeader: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -3541,34 +3730,6 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     color: '#0f172a',
   },
-  headerRightActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  headerCoinsPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#fffbeb',
-    borderWidth: 1,
-    borderColor: '#fef3c7',
-    paddingVertical: 6,
-    paddingHorizontal: 10,
-    borderRadius: 20,
-    gap: 4,
-    shadowColor: '#f59e0b',
-    shadowOpacity: 0.08,
-    shadowRadius: 3,
-    elevation: 1,
-  },
-  headerCoinsIcon: {
-    fontSize: 13,
-  },
-  headerCoinsText: {
-    fontSize: 11.5,
-    color: '#92400e',
-    fontWeight: '700',
-  },
   bellBtn: {
     width: 36,
     height: 36,
@@ -3580,83 +3741,83 @@ const styles = StyleSheet.create({
     borderColor: '#e2e8f0',
   },
   homeHeroBanner: {
-    backgroundColor: '#064e3b',
-    borderRadius: 24,
+    backgroundColor: '#ebf8ee',
+    borderRadius: 22,
     marginHorizontal: 16,
-    marginTop: 12,
-    marginBottom: 16,
+    marginTop: 10,
     overflow: 'hidden',
     position: 'relative',
-    height: 154,
-    shadowColor: '#064e3b',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.22,
-    shadowRadius: 12,
-    elevation: 5,
-  },
-  heroBadgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 10,
-    alignSelf: 'flex-start',
-    marginBottom: 6,
-  },
-  heroBadgeText: {
-    fontSize: 9,
-    fontWeight: '900',
-    color: '#fef08a',
-    letterSpacing: 0.5,
+    height: 156,
+    borderWidth: 1,
+    borderColor: '#d1fae5',
+    shadowColor: '#047857',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 3,
   },
   heroTextBox: {
     padding: 16,
-    width: '68%',
+    width: '64%',
     zIndex: 1,
     justifyContent: 'center',
     height: '100%',
   },
   heroTitle: {
-    fontSize: 16,
+    fontSize: 20,
     fontWeight: '900',
-    color: '#ffffff',
-    lineHeight: 21,
-    letterSpacing: -0.2,
+    color: '#064e3b',
+    lineHeight: 23,
+    letterSpacing: -0.3,
   },
   heroSub: {
     fontSize: 11,
-    color: '#a7f3d0',
+    color: '#334155',
     marginTop: 4,
     lineHeight: 15,
   },
-  heroCtaPill: {
+  heroCtaBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ffffff',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 14,
+    backgroundColor: '#064e3b',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 20,
     alignSelf: 'flex-start',
-    marginTop: 10,
-    gap: 3,
-    shadowColor: '#000',
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 2,
+    marginTop: 8,
+    gap: 4,
   },
-  heroCtaPillText: {
+  heroCtaBtnText: {
     fontSize: 11,
     fontWeight: '800',
-    color: '#064e3b',
+    color: '#ffffff',
   },
   heroBannerImg: {
     position: 'absolute',
     right: -10,
     bottom: -15,
-    width: 150,
-    height: 150,
+    width: 155,
+    height: 155,
+  },
+  carouselDotsRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 8,
+    marginBottom: 12,
+  },
+  carouselDotActive: {
+    width: 18,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: '#047857',
+  },
+  carouselDotInactive: {
+    width: 5,
+    height: 5,
+    borderRadius: 2.5,
+    backgroundColor: '#cbd5e1',
+    marginLeft: 5,
   },
   sectionHeaderRow: {
     flexDirection: 'row',
@@ -3666,290 +3827,313 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   homeSectionTitle: {
-    fontSize: 14,
+    fontSize: 16,
     fontWeight: '800',
     color: '#0f172a',
   },
   seeAllText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#059669',
+    color: '#047857',
   },
   basketsRow: {
     flexDirection: 'row',
     paddingHorizontal: 16,
     gap: 12,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   basketCard: {
     flex: 1,
     backgroundColor: '#ffffff',
-    borderRadius: 20,
+    borderRadius: 16,
     borderWidth: 1,
     borderColor: '#e2e8f0',
     overflow: 'hidden',
-    paddingBottom: 12,
     shadowColor: '#0f172a',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 3,
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 6,
+    elevation: 2,
+  },
+  basketImgContainer: {
+    width: '100%',
+    height: 110,
+    position: 'relative',
+    backgroundColor: '#f1f5f9',
   },
   basketImg: {
     width: '100%',
-    height: 98,
-    backgroundColor: '#f1f5f9',
+    height: '100%',
   },
-  basketTitle: {
-    fontSize: 13.5,
-    fontWeight: '900',
-    color: '#0f172a',
-    marginTop: 8,
-    paddingHorizontal: 10,
-  },
-  basketSub: {
-    fontSize: 10,
-    color: '#64748b',
-    paddingHorizontal: 10,
-    height: 28,
-  },
-  basketFooter: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 10,
-    marginTop: 4,
-  },
-  basketBadgeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 10,
-    marginTop: 8,
-  },
-  fixedPill: {
-    backgroundColor: '#ecfdf5',
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  fixedPillText: {
-    fontSize: 9,
-    fontWeight: '800',
-    color: '#065f46',
-    letterSpacing: 0.5,
-  },
-  fixedVeggiesList: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  fixedVeggieItem: {
-    fontSize: 10,
-    color: '#475569',
-    fontWeight: '600',
-    lineHeight: 14,
-  },
-  basketMarketPrice: {
-    fontSize: 9,
-    color: '#94a3b8',
-    textDecorationLine: 'line-through',
-  },
-  boxActionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#065f46',
-    paddingVertical: 4,
-    paddingHorizontal: 8,
-    borderRadius: 8,
-    gap: 2,
-  },
-  boxActionBtnText: {
-    color: '#ffffff',
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  boxStepper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#065f46',
-    borderRadius: 8,
-    padding: 2,
-  },
-  boxStepBtn: {
-    width: 20,
-    height: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  boxQtyText: {
-    color: '#ffffff',
-    fontSize: 11,
-    fontWeight: '800',
-    paddingHorizontal: 6,
-  },
-  basketPrice: {
-    fontSize: 13,
-    fontWeight: '900',
-    color: '#065f46',
-  },
-  basketAddBadge: {
-    backgroundColor: '#ecfdf5',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
-  },
-  basketAddText: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#059669',
-  },
-  /* Weekly Streak Card matching uploaded mockup */
-  homeStreakCard: {
-    backgroundColor: '#edf6ec',
-    borderRadius: 20,
-    borderWidth: 1,
-    borderColor: '#d8ecd5',
-    padding: 16,
-    marginHorizontal: 16,
-    marginBottom: 16,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    position: 'relative',
-    overflow: 'hidden',
-  },
-  homeStreakDecoLeaf: {
+  basketBadgePopular: {
     position: 'absolute',
-    bottom: -10,
-    right: -10,
-    width: 65,
-    height: 65,
-    backgroundColor: '#dbeedd',
-    borderTopLeftRadius: 40,
-    borderBottomRightRadius: 40,
-    transform: [{ rotate: '20deg' }],
-    opacity: 0.8,
-  },
-  homeStreakLeft: {
-    flex: 1,
-    paddingRight: 8,
-  },
-  homeStreakBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#ffffff',
-    alignSelf: 'flex-start',
+    top: 8,
+    left: 8,
+    backgroundColor: '#047857',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: 12,
-    gap: 4,
-    shadowColor: '#000',
-    shadowOpacity: 0.04,
-    shadowRadius: 2,
-    elevation: 1,
   },
-  homeStreakBadgeStar: {
-    fontSize: 10,
+  basketBadgeBuild: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    backgroundColor: '#047857',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 12,
   },
-  homeStreakBadgeText: {
-    fontSize: 10.5,
-    fontWeight: '700',
-    color: '#064e3b',
-  },
-  homeStreakTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#064e3b',
-    lineHeight: 23,
-    marginTop: 8,
-    letterSpacing: -0.3,
-  },
-  homeStreakSub: {
-    fontSize: 11,
-    color: '#4b6354',
-    lineHeight: 15,
-    marginTop: 4,
-  },
-  homeStreakDivider: {
-    width: 1,
-    height: 75,
-    backgroundColor: '#d1e5ce',
-    marginHorizontal: 12,
-  },
-  homeStreakRight: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minWidth: 64,
-  },
-  homeStreakCount: {
-    fontSize: 40,
-    fontWeight: '900',
-    color: '#064e3b',
-    lineHeight: 44,
-  },
-  homeStreakUnit: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#064e3b',
-    marginTop: -2,
-  },
-  homeStreakLabel: {
+  basketBadgeText: {
     fontSize: 9.5,
-    fontWeight: '600',
-    color: '#52795d',
+    fontWeight: '800',
+    color: '#ffffff',
+  },
+  basketCardContent: {
+    padding: 10,
+  },
+  basketTitle: {
+    fontSize: 14.5,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  basketSubtitle: {
+    fontSize: 10.5,
+    color: '#64748b',
     marginTop: 2,
   },
-  homeStreakLink: {
-    marginTop: 4,
-    backgroundColor: '#ffffff',
+  basketSpecsPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    backgroundColor: '#f0fdf4',
+    borderWidth: 1,
+    borderColor: '#dcfce7',
+    paddingVertical: 3,
     paddingHorizontal: 6,
-    paddingVertical: 2,
     borderRadius: 8,
+    marginTop: 6,
+    gap: 4,
   },
-  homeStreakLinkText: {
+  basketSpecsDot: {
+    fontSize: 10,
+    color: '#047857',
+  },
+  basketSpecsText: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#047857',
+  },
+  basketPrice: {
+    fontSize: 17,
+    fontWeight: '900',
+    color: '#0f172a',
+    marginTop: 8,
+  },
+  basketCtaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#047857',
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    borderRadius: 10,
+    marginTop: 8,
+    gap: 4,
+  },
+  basketCtaBtnText: {
+    color: '#ffffff',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  homeStreakCard: {
+    backgroundColor: '#f0fdf4',
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#dcfce7',
+    padding: 12,
+    marginHorizontal: 16,
+    marginBottom: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  streakLeftCol: {
+    flex: 1,
+    paddingRight: 6,
+  },
+  streakTopRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  streakTrophyHalo: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingTop: 2,
+  },
+  streakBadgePill: {
+    backgroundColor: '#dcfce7',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+    alignSelf: 'flex-start',
+  },
+  streakBadgeText: {
     fontSize: 9.5,
     fontWeight: '700',
-    color: '#065f46',
+    color: '#047857',
+  },
+  streakHeading: {
+    fontSize: 13.5,
+    fontWeight: '800',
+    color: '#0f172a',
+    marginTop: 2,
+  },
+  streakSubHeading: {
+    fontSize: 10.5,
+    color: '#475569',
+    marginTop: 2,
+  },
+  streakSubUnderline: {
+    textDecorationLine: 'underline',
+    fontWeight: '800',
+    color: '#047857',
+  },
+  streakTimelineRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 12,
+    paddingHorizontal: 2,
+  },
+  streakTimelineNode: {
+    alignItems: 'center',
+  },
+  timelineCircle: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  streakCircleDone: {
+    backgroundColor: '#059669',
+  },
+  streakCircleLocked: {
+    backgroundColor: '#e2e8f0',
+  },
+  timelineLine: {
+    flex: 1,
+    height: 2,
+    marginTop: -14,
+  },
+  timelineLineDone: {
+    backgroundColor: '#059669',
+  },
+  timelineLinePending: {
+    backgroundColor: '#cbd5e1',
+  },
+  timelineLabel: {
+    fontSize: 8.5,
+    fontWeight: '600',
+    color: '#475569',
+    marginTop: 3,
+  },
+  streakRightCol: {
+    borderLeftWidth: 1,
+    borderLeftColor: '#dcfce7',
+    paddingLeft: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minWidth: 68,
+  },
+  streakBigNumber: {
+    fontSize: 32,
+    fontWeight: '900',
+    color: '#047857',
+    lineHeight: 36,
+  },
+  streakBigUnit: {
+    fontSize: 12.5,
+    fontWeight: '800',
+    color: '#047857',
+    marginTop: -2,
+  },
+  streakJourneyBtn: {
+    backgroundColor: '#dcfce7',
+    borderRadius: 10,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+    marginTop: 6,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  streakJourneyBtnText: {
+    fontSize: 9.5,
+    fontWeight: '700',
+    color: '#047857',
   },
   howWorksCard: {
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#ffffff',
     marginHorizontal: 16,
     borderRadius: 18,
     borderWidth: 1,
     borderColor: '#e2e8f0',
-    padding: 16,
-  },
-  howWorksTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#0f172a',
+    padding: 14,
     marginBottom: 14,
   },
-  howWorksSteps: {
+  howWorksHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14,
+  },
+  howWorksTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#0f172a',
+  },
+  howWorksSubtitle: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#047857',
+  },
+  howWorksStepsRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
-  stepCol: {
+  howWorksStepCol: {
     alignItems: 'center',
+    width: 62,
   },
-  stepCircle: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
+  howWorksStepCircle: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: '#ecfdf5',
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 6,
   },
-  stepLabel: {
+  howWorksStepLabel: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#334155',
+    color: '#0f172a',
+    textAlign: 'center',
+    lineHeight: 13,
   },
-  stepArrow: {
-    color: '#cbd5e1',
-    fontWeight: '800',
+  howWorksStepArrow: {
+    fontSize: 14,
+    color: '#94a3b8',
+    fontWeight: '700',
+    marginBottom: 18,
+  },
+  navActiveIndicator: {
+    width: 20,
+    height: 3,
+    backgroundColor: '#047857',
+    borderRadius: 2,
+    marginTop: 3,
   },
   shopSearchWrap: {
     flexDirection: 'row',
