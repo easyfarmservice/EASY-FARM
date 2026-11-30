@@ -14,7 +14,7 @@ import {
 
 const RECENT_SEARCHES_KEY = '@easyfarm:recent_searches_v1';
 const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_BASE_URL || 'https://www.easyfarm.co.in';
+  process.env.EXPO_PUBLIC_API_BASE_URL || 'https://easyfarm.co.in';
 export const GOOGLE_MAPS_API_KEY =
   process.env.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY ||
   'AIzaSyArhi4VQuGUHPY_cBbf4tOlGW1Q4e8JHLI';

@@ -85,10 +85,19 @@ const CARD_WIDTH = (width - 48) / 2;
 const SHOP_CATEGORIES = ['All', 'Vegetables', 'Fruits', 'Greens'];
 
 /**
- * Resolves candidate local Next.js backend URLs for Expo Go (device + emulator + localhost).
+ * Resolves candidate Easy Farm backend URLs for authentication (production primary + local dev fallbacks).
  */
 function getApiBaseUrls(): string[] {
   const candidates: string[] = [];
+
+  // 1. Primary: Production live backend (always accessible via cellular or Wi-Fi)
+  const envBaseUrl = (process.env.EXPO_PUBLIC_API_BASE_URL || '').trim().replace(/\/+$/, '');
+  if (envBaseUrl && !envBaseUrl.includes('www.easyfarm.co.in')) {
+    candidates.push(envBaseUrl);
+  }
+  candidates.push('https://easyfarm.co.in');
+
+  // 2. Secondary: Local development backend for Expo Go on LAN / emulator
   const hostUri =
     Constants.expoConfig?.hostUri ||
     (Constants as any).manifest2?.extra?.expoGo?.debuggerHost ||
@@ -101,11 +110,7 @@ function getApiBaseUrls(): string[] {
     }
   }
 
-  candidates.push(
-    'http://10.74.233.234:3000',
-    'http://10.183.238.234:3000',
-    'http://localhost:3000'
-  );
+  candidates.push('http://localhost:3000');
 
   return Array.from(new Set(candidates));
 }
@@ -737,6 +742,18 @@ function MainAppFlow() {
         return {
           ok: true,
           notice: 'A verification code was recently sent to your email. Please enter that 6-digit code.',
+        };
+      }
+      if (
+        msg.includes('magic link') ||
+        msg.includes('error sending') ||
+        msg.includes('smtp') ||
+        msg.includes('internal server error')
+      ) {
+        return {
+          ok: false,
+          error:
+            'Unable to dispatch verification email at this moment. Please check your internet connection or try again shortly.',
         };
       }
       return {

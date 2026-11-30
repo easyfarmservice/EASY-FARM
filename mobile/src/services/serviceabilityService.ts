@@ -8,7 +8,7 @@ import { supabase } from '../lib/supabase';
 import { SERVICEABLE_PINCODES, getNearestCommunity } from '../constants/delivery';
 
 const API_BASE_URL =
-  process.env.EXPO_PUBLIC_API_BASE_URL || 'https://www.easyfarm.co.in';
+  process.env.EXPO_PUBLIC_API_BASE_URL || 'https://easyfarm.co.in';
 
 export interface ServiceabilityResult {
   available: boolean;

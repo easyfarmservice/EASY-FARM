@@ -13,7 +13,7 @@
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://tuhnxwpnlwfllvouhpvu.supabase.co",
         "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_o1gzLk6NYmnuHxdtPuvJSw_Wr5uGcPV",
-        "EXPO_PUBLIC_API_BASE_URL": "https://www.easyfarm.co.in"
+        "EXPO_PUBLIC_API_BASE_URL": "https://easyfarm.co.in"
       }
     },
     "preview": {
@@ -24,7 +24,7 @@
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://tuhnxwpnlwfllvouhpvu.supabase.co",
         "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_o1gzLk6NYmnuHxdtPuvJSw_Wr5uGcPV",
-        "EXPO_PUBLIC_API_BASE_URL": "https://www.easyfarm.co.in"
+        "EXPO_PUBLIC_API_BASE_URL": "https://easyfarm.co.in"
       }
     },
     "production": {
@@ -32,7 +32,7 @@
       "env": {
         "EXPO_PUBLIC_SUPABASE_URL": "https://tuhnxwpnlwfllvouhpvu.supabase.co",
         "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_o1gzLk6NYmnuHxdtPuvJSw_Wr5uGcPV",
-        "EXPO_PUBLIC_API_BASE_URL": "https://www.easyfarm.co.in"
+        "EXPO_PUBLIC_API_BASE_URL": "https://easyfarm.co.in"
       }
     }
   },
