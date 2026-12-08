@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import crypto from 'crypto';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { EmailService } from '@/services/email.service';
@@ -65,44 +65,22 @@ export async function POST(req: NextRequest) {
     try {
       const supabaseAdmin = createAdminClient();
 
-      // 1. Look up payment by Razorpay order ID
+      // 1. Look up payment by Razorpay order ID (with order relation if present)
       const { data: payRow } = await supabaseAdmin
         .from('payments')
-        .select('id, order_id')
+        .select('id, order_id, amount')
         .eq('provider_order_id', orderId)
         .maybeSingle();
 
       let targetDbOrderId = payRow?.order_id || null;
 
-      // Update payments record to captured
-      if (payRow?.id) {
-        await supabaseAdmin
-          .from('payments')
-          .update({
-            status: 'captured',
-            provider_payment_id: paymentId,
-            signature,
-            method: 'razorpay',
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', payRow.id);
-      }
-
-      // If targetDbOrderId not found, check orders by notes
-      if (!targetDbOrderId && appOrderId) {
-        const { data: ordByNotes } = await supabaseAdmin
-          .from('orders')
-          .select('id, notes')
-          .ilike('notes', `%${appOrderId}%`)
-          .maybeSingle();
-        if (ordByNotes?.id) targetDbOrderId = ordByNotes.id;
-      }
-
-      // 2. Mark order as confirmed in database with exact server-side confirmation timestamp
+      // 2. Look up order record (use direct primary key when available)
       const confirmedAt = new Date().toISOString();
       const targetQuery = targetDbOrderId
         ? supabaseAdmin.from('orders').select('id, notes, customer_id').eq('id', targetDbOrderId).maybeSingle()
-        : supabaseAdmin.from('orders').select('id, notes, customer_id').ilike('notes', `%${orderId}%`).maybeSingle();
+        : appOrderId
+          ? supabaseAdmin.from('orders').select('id, notes, customer_id').ilike('notes', `%${appOrderId}%`).maybeSingle()
+          : supabaseAdmin.from('orders').select('id, notes, customer_id').ilike('notes', `%${orderId}%`).maybeSingle();
 
       const { data: ordRecord } = await targetQuery;
       let orderNotes: any = {};
@@ -119,76 +97,105 @@ export async function POST(req: NextRequest) {
         confirmed_at: confirmedAt,
       };
 
+      // Update payment captured + order confirmed IN PARALLEL before returning fast response
+      const criticalUpdates: Promise<any>[] = [];
+      if (payRow?.id) {
+        criticalUpdates.push(
+          Promise.resolve(
+            supabaseAdmin
+              .from('payments')
+              .update({
+                status: 'captured',
+                provider_payment_id: paymentId,
+                signature,
+                method: 'razorpay',
+                updated_at: confirmedAt,
+              })
+              .eq('id', payRow.id)
+          )
+        );
+      }
       if (ordRecord?.id) {
-        await supabaseAdmin
-          .from('orders')
-          .update({
-            status: 'confirmed',
-            updated_at: confirmedAt,
-            notes: JSON.stringify(orderNotes),
-          })
-          .eq('id', ordRecord.id);
+        criticalUpdates.push(
+          Promise.resolve(
+            supabaseAdmin
+              .from('orders')
+              .update({
+                status: 'confirmed',
+                updated_at: confirmedAt,
+                notes: JSON.stringify(orderNotes),
+              })
+              .eq('id', ordRecord.id)
+          )
+        );
+      }
+      if (criticalUpdates.length > 0) {
+        await Promise.all(criticalUpdates);
       }
 
-      // 3. Process Easy Coins Loyalty System: Confirm claimed reward, deduct basket discount coins & award order coins (idempotently)
+      // 3 + 4. Run Easy Coins settlement, Confirmation Email, and Push Notifications in background via Next.js after()
+      // so the customer sees the Order Confirmed screen immediately instead of waiting 2–5s on external APIs.
       const appOrderRef = appOrderId || orderNotes.orderNumber || orderId;
       const customerProfileRef = (ordRecord as any)?.customer_id || orderNotes.customerId || 'guest-customer-default';
       const orderSubtotal = Number(orderNotes.subtotal || (payRow as any)?.amount || 0);
+      const displayOrderId = orderNotes.orderNumber || appOrderId || orderId;
+      const totalAmount = Number(orderNotes.total || (payRow as any)?.amount || 0);
+      const customerEmail = orderNotes.customerEmail || '';
+      const customerName = orderNotes.customerName || 'Valued Resident';
+      const deliveryAddress =
+        orderNotes.fullAddress ||
+        `${orderNotes.flatNo || ''}, ${orderNotes.apartment || ''}, ${orderNotes.locality || ''} — ${orderNotes.pincode || ''}`.replace(
+          /^[,\s]+|[,\s]+$/g,
+          ''
+        ) ||
+        'Ghatkesar & Pocharam, Hyderabad (Active)';
+      const emailItems = (orderNotes.items || []).map((i: any) => ({
+        name: i.basketName || i.name || 'Weekly Harvest Basket',
+        qty: i.quantity || 1,
+        price: Number(i.unitPrice || i.price || totalAmount),
+      }));
+      const redeemedCoins = Number(orderNotes.coinsDiscount?.coinsUsed || 0);
 
-      try {
-        const settlement = await EasyCoinsService.processOrderCoinsSettlement({
-          order_id: appOrderRef,
-          customer_id: customerProfileRef,
-          eligible_subtotal: orderSubtotal,
-          discount_coins: Number(orderNotes.coinsDiscount?.coinsUsed || 0),
-          discount_amount_inr: Number(orderNotes.coinsDiscount?.discountAmount || orderNotes.coinsDiscountAmount || 0),
-          claimed_rewards: Array.isArray(orderNotes.claimedRewards)
-            ? orderNotes.claimedRewards
-            : orderNotes.claimedReward
-            ? [orderNotes.claimedReward]
-            : [],
-          payment_id: paymentId,
-        });
-        confirmedRewardData = settlement.confirmed_claims[0] || null;
-        coinsEarned = settlement.coins_earned;
-      } catch (settleErr) {
-        console.warn('[Easy Coins] Order coins settlement notice:', settleErr);
-      }
+      // Estimate coins earned immediately for response payload (exact idempotent settlement runs in after())
+      coinsEarned = Math.floor((orderSubtotal / 100) * 10);
 
-      // 4. Dispatch official Order Confirmation email now that payment has succeeded
-      try {
-        const customerEmail = orderNotes.customerEmail || 'customer@example.com';
-        const customerName = orderNotes.customerName || 'Valued Resident';
-        const displayOrderId = orderNotes.orderNumber || appOrderId || orderId;
-        const totalAmount = Number(orderNotes.total || (payRow as any)?.amount || 0);
-        const deliveryAddress =
-          orderNotes.fullAddress ||
-          `${orderNotes.flatNo || ''}, ${orderNotes.apartment || ''}, ${orderNotes.locality || ''} — ${orderNotes.pincode || ''}`.replace(
-            /^[,\s]+|[,\s]+$/g,
-            ''
-          ) ||
-          'Ghatkesar & Pocharam, Hyderabad (Active)';
+      after(async () => {
+        try {
+          await EasyCoinsService.processOrderCoinsSettlement({
+            order_id: appOrderRef,
+            customer_id: customerProfileRef,
+            eligible_subtotal: orderSubtotal,
+            discount_coins: redeemedCoins,
+            discount_amount_inr: Number(orderNotes.coinsDiscount?.discountAmount || orderNotes.coinsDiscountAmount || 0),
+            claimed_rewards: Array.isArray(orderNotes.claimedRewards)
+              ? orderNotes.claimedRewards
+              : orderNotes.claimedReward
+                ? [orderNotes.claimedReward]
+                : [],
+            payment_id: paymentId,
+          });
+        } catch (settleErr) {
+          console.warn('[Easy Coins] Order coins settlement notice:', settleErr);
+        }
 
-        const emailItems = (orderNotes.items || []).map((i: any) => ({
-          name: i.basketName || i.name || 'Weekly Harvest Basket',
-          qty: i.quantity || 1,
-          price: Number(i.unitPrice || i.price || totalAmount),
-        }));
-
-        await EmailService.sendOrderConfirmation({
-          toEmail: customerEmail,
-          recipientName: customerName,
-          orderId: displayOrderId,
-          total: totalAmount,
-          deliveryAddress,
-          items:
-            emailItems.length > 0
-              ? emailItems
-              : [{ name: 'Weekly Harvest Basket', qty: 1, price: totalAmount }],
-        });
-      } catch (emailErr) {
-        console.warn('[Razorpay Verify] Confirmation email sending notice:', emailErr);
-      }
+        if (customerEmail) {
+          try {
+            await EmailService.sendOrderConfirmation({
+              toEmail: customerEmail,
+              recipientName: customerName,
+              orderId: displayOrderId,
+              total: totalAmount,
+              deliveryAddress,
+              items:
+                emailItems.length > 0
+                  ? emailItems
+                  : [{ name: 'Weekly Harvest Basket', qty: 1, price: totalAmount }],
+            });
+          } catch (emailErr) {
+            console.warn('[Verify] Confirmation email sending notice:', emailErr);
+          }
+        }
+      });
     } catch (dbErr) {
       console.warn('[Razorpay Verify] Order status update warning:', dbErr);
     }

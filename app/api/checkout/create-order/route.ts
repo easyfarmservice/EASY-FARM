@@ -76,13 +76,73 @@ export async function POST(req: NextRequest) {
 
     const { items, address, couponCode, claimedRewardId, claimedRewards, redeemedDiscountCoins, streakRewardId } = parseResult.data;
 
-    // 2. CRITICAL BACKEND GEOSPATIAL REVALIDATION
-    // Never trust client-provided isServiceable flag or React state.
-    // Query PostGIS active delivery zone polygon authoritatively.
-    const serviceability = await DeliveryService.checkAvailability(
-      address.latitude,
-      address.longitude
-    );
+    // 2 + 3 + 4. RUN INDEPENDENT CHECKS IN PARALLEL (geospatial + auth/profile + pricing)
+    const pricingItems = items.map((i) => ({
+      basketId: i.basketId,
+      quantity: i.quantity,
+      customPrice: i.customPrice,
+      compareAtPrice: i.compareAtPrice,
+      customizedItems: i.customizedItems,
+    }));
+
+    const supabaseAdmin = createAdminClient();
+
+    const authProfilePromise = (async () => {
+      let authUser: any = null;
+      let customerProfileId: string | null = null;
+      let profileEmail: string | null = null;
+      try {
+        const url = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+        const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
+        const res = NextResponse.next();
+        const supabaseUserClient = createServerClient(url, anonKey, {
+          cookies: {
+            getAll() {
+              return req.cookies.getAll();
+            },
+            setAll(cookiesToSet) {
+              cookiesToSet.forEach(({ name, value, options }) =>
+                res.cookies.set(name, value, options)
+              );
+            },
+          },
+        });
+
+        const { data: { user } } = await supabaseUserClient.auth.getUser();
+        authUser = user;
+
+        if (authUser) {
+          const { data: profile } = await supabaseAdmin
+            .from('profiles')
+            .select('id, email')
+            .eq('auth_user_id', authUser.id)
+            .maybeSingle();
+
+          if (profile) {
+            customerProfileId = profile.id;
+            profileEmail = profile.email || null;
+          }
+        }
+      } catch (authErr) {
+        console.warn('Session verification fallback to guest mode:', authErr);
+      }
+      return { authUser, customerProfileId, profileEmail };
+    })();
+
+    // When address email is present (or no coupon is applied), pricing can run concurrently with geospatial + auth
+    const canPrecalcPricing = !couponCode || Boolean(address.email);
+
+    const [serviceability, authProfileResult, precalculatedPricing] = await Promise.all([
+      DeliveryService.checkAvailability(address.latitude, address.longitude),
+      authProfilePromise,
+      canPrecalcPricing
+        ? PricingService.calculateOrderTotal(
+            pricingItems,
+            couponCode || undefined,
+            address.email || ''
+          )
+        : Promise.resolve(null),
+    ]);
 
     if (!serviceability.available) {
       return NextResponse.json(
@@ -97,65 +157,20 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 3. Authenticate user session if present
-    let authUser: any = null;
-    let customerProfileId: string | null = null;
-    let profileEmail: string | null = null;
-    try {
-      const url = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-      const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
-      const res = NextResponse.next();
-      const supabaseUserClient = createServerClient(url, anonKey, {
-        cookies: {
-          getAll() {
-            return req.cookies.getAll();
-          },
-          setAll(cookiesToSet) {
-            cookiesToSet.forEach(({ name, value, options }) =>
-              res.cookies.set(name, value, options)
-            );
-          },
-        },
-      });
-
-      const { data: { user } } = await supabaseUserClient.auth.getUser();
-      authUser = user;
-
-      if (authUser) {
-        const supabaseAdmin = createAdminClient();
-        const { data: profile } = await supabaseAdmin
-          .from('profiles')
-          .select('id, email')
-          .eq('auth_user_id', authUser.id)
-          .maybeSingle();
-
-        if (profile) {
-          customerProfileId = profile.id;
-          profileEmail = profile.email || null;
-        }
-      }
-    } catch (authErr) {
-      console.warn('Session verification fallback to guest mode:', authErr);
-    }
+    const authUser = authProfileResult.authUser;
+    let customerProfileId = authProfileResult.customerProfileId;
+    const profileEmail = authProfileResult.profileEmail;
 
     // Priority: address form email → profile DB email → auth session email
-    // Never fall back to a placeholder — if no email found, leave empty so
-    // delivery routes know not to attempt sending.
     const customerEmail = address.email || profileEmail || authUser?.email || '';
 
-    // 4. SERVER-AUTHORITATIVE PRICING RECALCULATION
-    const pricingItems = items.map((i) => ({
-      basketId: i.basketId,
-      quantity: i.quantity,
-      customPrice: i.customPrice,
-      compareAtPrice: i.compareAtPrice,
-      customizedItems: i.customizedItems,
-    }));
-    const serverPricing = await PricingService.calculateOrderTotal(
-      pricingItems,
-      couponCode || undefined,
-      customerEmail
-    );
+    const serverPricing =
+      precalculatedPricing ||
+      (await PricingService.calculateOrderTotal(
+        pricingItems,
+        couponCode || undefined,
+        customerEmail
+      ));
 
     if (!serverPricing.valid) {
       return NextResponse.json(
@@ -204,8 +219,6 @@ export async function POST(req: NextRequest) {
     const deliveryDateStr = deliveryDate.toISOString().split('T')[0];
 
     // 6. PERSIST TO DATABASE (Server-side admin client)
-    const supabaseAdmin = createAdminClient();
-
     // Ensure customer profile exists for both registered and guest users
     if (!customerProfileId && (customerEmail || address.phone)) {
       try {
@@ -383,81 +396,99 @@ export async function POST(req: NextRequest) {
         : null,
     };
 
-    // Insert order record
-    let newOrderRecord: any = null;
-    try {
-      const { data: insertedOrder, error: orderErr } = await supabaseAdmin
-        .from('orders')
-        .insert({
-          customer_id: customerProfileId,
-          address_id: savedAddressId,
-          delivery_zone_id: serviceability.zone_id,
-          delivery_area_id: serviceability.area_id,
-          status: 'pending_payment',
-          subtotal: finalSubtotal,
-          delivery_fee: finalDeliveryFee,
-          total: finalTotal,
-          delivery_date: deliveryDateStr,
-          notes: JSON.stringify(orderMetadata),
-        })
-        .select()
-        .maybeSingle();
+    // 7 + 8. RUN ORDER PERSISTENCE, EASY COINS SETTLEMENT, AND PAYMENT ORDER CREATION IN PARALLEL
+    // Creating the Razorpay payment order only requires orderId + finalTotal, so running it concurrently
+    // with Supabase inserts eliminates an entire round-trip before the UPI sheet opens.
+    const persistOrderPromise = (async () => {
+      let inserted: any = null;
+      try {
+        const { data: insertedOrder, error: orderErr } = await supabaseAdmin
+          .from('orders')
+          .insert({
+            customer_id: customerProfileId,
+            address_id: savedAddressId,
+            delivery_zone_id: serviceability.zone_id,
+            delivery_area_id: serviceability.area_id,
+            status: 'pending_payment',
+            subtotal: finalSubtotal,
+            delivery_fee: finalDeliveryFee,
+            total: finalTotal,
+            delivery_date: deliveryDateStr,
+            notes: JSON.stringify(orderMetadata),
+          })
+          .select()
+          .maybeSingle();
 
-      if (orderErr) {
-        console.warn('Orders table insert error (proceeding with fallback):', orderErr);
-      } else {
-        newOrderRecord = insertedOrder;
+        if (orderErr) {
+          console.warn('Orders table insert error (proceeding with fallback):', orderErr);
+        } else {
+          inserted = insertedOrder;
 
-        // Insert historical order item snapshots
-        if (newOrderRecord?.id && serverPricing.itemsBreakdown) {
-          await supabaseAdmin.from('order_items').insert(
-            serverPricing.itemsBreakdown.map((item: any) => ({
-              order_id: newOrderRecord.id,
-              basket_id: item.basketId && item.basketId.length > 20 ? item.basketId : null,
-              basket_name: item.basketName,
-              quantity: item.quantity,
-              unit_price: item.unitPrice,
-              total_price: item.totalPrice,
-            }))
-          );
+          const followUpWrites: Promise<any>[] = [];
+          if (inserted?.id && serverPricing.itemsBreakdown) {
+            followUpWrites.push(
+              Promise.resolve(
+                supabaseAdmin.from('order_items').insert(
+                  serverPricing.itemsBreakdown.map((item: any) => ({
+                    order_id: inserted.id,
+                    basket_id: item.basketId && item.basketId.length > 20 ? item.basketId : null,
+                    basket_name: item.basketName,
+                    quantity: item.quantity,
+                    unit_price: item.unitPrice,
+                    total_price: item.totalPrice,
+                  }))
+                )
+              )
+            );
+          }
+
+          if (appliedStreakReward && customerProfileId) {
+            followUpWrites.push(
+              WeeklyStreakService.recordRewardRedemption({
+                rewardId: appliedStreakReward.id,
+                customerId: customerProfileId,
+                orderId: inserted?.id || orderId,
+                subtotalBefore: finalSubtotal,
+                discountAmount: streakDiscountAmount,
+              })
+            );
+          }
+
+          if (followUpWrites.length > 0) {
+            await Promise.allSettled(followUpWrites);
+          }
         }
-
-        // Record streak reward redemption if applied
-        if (appliedStreakReward && customerProfileId) {
-          await WeeklyStreakService.recordRewardRedemption({
-            rewardId: appliedStreakReward.id,
-            customerId: customerProfileId,
-            orderId: newOrderRecord?.id || orderId,
-            subtotalBefore: finalSubtotal,
-            discountAmount: streakDiscountAmount,
-          });
-        }
+      } catch (dbErr) {
+        console.warn('Database order persistence fallback:', dbErr);
       }
-    } catch (dbErr) {
-      console.warn('Database order persistence fallback:', dbErr);
-    }
+      return inserted;
+    })();
 
-    // 7. Process Easy Coins subtraction (extra items + 10 Coins = ₹1 basket discount) & addition (earned coins on basket purchase)
-    let coinsEarned = 0;
-    let newCoinBalance = 0;
-    try {
-      const settlement = await EasyCoinsService.processOrderCoinsSettlement({
-        order_id: orderId,
-        customer_id: customerProfileId || 'guest-customer-default',
-        eligible_subtotal: finalSubtotal,
-        discount_coins: coinsDiscountUsed,
-        discount_amount_inr: coinsDiscountAmount,
-        claimed_rewards: claimedRewardsSnapshot,
-        payment_id: `checkout_${orderId}`,
-      });
-      coinsEarned = settlement.coins_earned;
-      newCoinBalance = settlement.new_balance;
-    } catch (coinSettleErr) {
-      console.warn('Easy Coins settlement warning during create-order:', coinSettleErr);
-    }
+    const coinsSettlementPromise = (async () => {
+      try {
+        const settlement = await EasyCoinsService.processOrderCoinsSettlement({
+          order_id: orderId,
+          customer_id: customerProfileId || 'guest-customer-default',
+          eligible_subtotal: finalSubtotal,
+          discount_coins: coinsDiscountUsed,
+          discount_amount_inr: coinsDiscountAmount,
+          claimed_rewards: claimedRewardsSnapshot,
+          payment_id: `checkout_${orderId}`,
+        });
+        return { coinsEarned: settlement.coins_earned, newCoinBalance: settlement.new_balance };
+      } catch (coinSettleErr) {
+        console.warn('Easy Coins settlement warning during create-order:', coinSettleErr);
+        return { coinsEarned: 0, newCoinBalance: 0 };
+      }
+    })();
 
-    // 8. Create Payment Order (Razorpay)
-    const paymentOrder = await PaymentService.createPaymentOrder(orderId, finalTotal);
+    const [newOrderRecord, coinResult, paymentOrder] = await Promise.all([
+      persistOrderPromise,
+      coinsSettlementPromise,
+      PaymentService.createPaymentOrder(orderId, finalTotal),
+    ]);
+
+    const { coinsEarned, newCoinBalance } = coinResult;
 
     // Save initial record to payments table linked with Razorpay Order ID
     if (newOrderRecord?.id && paymentOrder?.id) {
@@ -481,6 +512,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success: true,
       orderId,
+      dbOrderId: newOrderRecord?.id || null,
+      deliveryDate: deliveryDateStr,
       customerProfileId: customerProfileId || 'guest-customer-default',
       total: finalTotal,
       subtotal: finalSubtotal,

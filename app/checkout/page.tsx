@@ -6,7 +6,7 @@ import { Header } from '@/components/layout/Header';
 import { Footer } from '@/components/layout/Footer';
 import { BottomNav } from '@/components/layout/BottomNav';
 import { useCart } from '@/components/cart/CartProvider';
-import { CheckCircle2, ShieldCheck, MapPin, CreditCard, ShoppingBag, Plus, Check, RefreshCw } from 'lucide-react';
+import { ShieldCheck, MapPin, ShoppingBag, Tag, Smartphone } from 'lucide-react';
 import { PaymentService } from '@/services/payment.service';
 import { createClient } from '@/lib/supabase/client';
 import { getSavedAddresses, saveUserAddresses, SavedAddressItem as SavedAddress } from '@/lib/utils/address';
@@ -632,57 +632,82 @@ export default function CheckoutPage() {
     setError(null);
 
     try {
-      const response = await fetch('/api/checkout/create-order', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          items: items.map((i) => {
-            const b = i.basket || ({} as any);
-            const fallbackSubItems =
-              i.customizedItems && i.customizedItems.length > 0
-                ? i.customizedItems
-                : Array.isArray((b as any).items) && (b as any).items.length > 0
-                  ? (b as any).items.map((it: any) => ({
-                    productId: it.product_id || it.product?.id,
-                    productName: it.product?.name || it.product_name || 'Vegetable',
-                    quantity: it.quantity || 1,
-                    unit: it.unit || it.product?.unit || 'kg',
-                    price: it.item_price || it.product?.price || 35,
-                  }))
-                  : undefined;
+      // Load payment gateway script IN PARALLEL with order creation so UPI opens immediately
+      const loadPaymentScript = (): Promise<boolean> => {
+        return new Promise((resolve) => {
+          if (typeof window === 'undefined') return resolve(false);
+          if ((window as any).Razorpay) return resolve(true);
+          const existing = document.querySelector<HTMLScriptElement>(
+            'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+          );
+          if (existing) {
+            existing.addEventListener('load', () => resolve(true), { once: true });
+            existing.addEventListener('error', () => resolve(false), { once: true });
+            return;
+          }
+          const script = document.createElement('script');
+          script.src = 'https://checkout.razorpay.com/v1/checkout.js';
+          script.async = true;
+          script.onload = () => resolve(true);
+          script.onerror = () => resolve(false);
+          document.body.appendChild(script);
+        });
+      };
 
-            return {
-              basketId: b.id,
-              basketName: b.name,
-              quantity: i.quantity,
-              customPrice: b.price,
-              compareAtPrice: b.compare_at_price,
-              customizedItems: fallbackSubItems,
-            };
+      const [response, isScriptLoaded] = await Promise.all([
+        fetch('/api/checkout/create-order', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            items: items.map((i) => {
+              const b = i.basket || ({} as any);
+              const fallbackSubItems =
+                i.customizedItems && i.customizedItems.length > 0
+                  ? i.customizedItems
+                  : Array.isArray((b as any).items) && (b as any).items.length > 0
+                    ? (b as any).items.map((it: any) => ({
+                      productId: it.product_id || it.product?.id,
+                      productName: it.product?.name || it.product_name || 'Vegetable',
+                      quantity: it.quantity || 1,
+                      unit: it.unit || it.product?.unit || 'kg',
+                      price: it.item_price || it.product?.price || 35,
+                    }))
+                    : undefined;
+
+              return {
+                basketId: b.id,
+                basketName: b.name,
+                quantity: i.quantity,
+                customPrice: b.price,
+                compareAtPrice: b.compare_at_price,
+                customizedItems: fallbackSubItems,
+              };
+            }),
+            address: {
+              ...activeAddress,
+              fullName: activeAddress.fullName || 'Resident',
+              phone: cleanPhone,
+              pincode: cleanPincode,
+              email:
+                (activeAddress.email && activeAddress.email.includes('@') ? activeAddress.email : undefined) ||
+                (formAddress.email && formAddress.email.includes('@') ? formAddress.email : undefined) ||
+                (currentUser?.email && currentUser.email.includes('@') ? currentUser.email : undefined),
+              locality: activeAddress.locality || 'Singapore Township & Pocharam Corridor',
+              latitude: orderLat,
+              longitude: orderLng,
+            },
+            couponCode: appliedCouponCode || undefined,
+            claimedRewards: selectedRewards.map((r) => ({
+              rewardProductId: r.product.id,
+              quantity: r.quantity,
+            })),
+            claimedRewardId: selectedRewards[0]?.product.id || undefined,
+            redeemedDiscountCoins: effectiveDiscountCoins > 0 ? effectiveDiscountCoins : undefined,
+            streakRewardId: selectedStreakReward ? selectedStreakReward.id : undefined,
           }),
-          address: {
-            ...activeAddress,
-            fullName: activeAddress.fullName || 'Resident',
-            phone: cleanPhone,
-            pincode: cleanPincode,
-            email:
-              (activeAddress.email && activeAddress.email.includes('@') ? activeAddress.email : undefined) ||
-              (formAddress.email && formAddress.email.includes('@') ? formAddress.email : undefined) ||
-              (currentUser?.email && currentUser.email.includes('@') ? currentUser.email : undefined),
-            locality: activeAddress.locality || 'Singapore Township & Pocharam Corridor',
-            latitude: orderLat,
-            longitude: orderLng,
-          },
-          couponCode: appliedCouponCode || undefined,
-          claimedRewards: selectedRewards.map((r) => ({
-            rewardProductId: r.product.id,
-            quantity: r.quantity,
-          })),
-          claimedRewardId: selectedRewards[0]?.product.id || undefined,
-          redeemedDiscountCoins: effectiveDiscountCoins > 0 ? effectiveDiscountCoins : undefined,
-          streakRewardId: selectedStreakReward ? selectedStreakReward.id : undefined,
         }),
-      });
+        loadPaymentScript(),
+      ]);
 
       const data = await response.json();
 
@@ -698,6 +723,9 @@ export default function CheckoutPage() {
       const confirmedOrderId = data.orderId;
       const paymentOrder = data.paymentOrder;
 
+      // Prefetch Order Confirmed page bundle while user completes UPI payment
+      router.prefetch(`/orders/${confirmedOrderId}`);
+
       if (typeof window !== 'undefined') {
         if (data.customerProfileId) {
           localStorage.setItem('easyfarm_customer_profile_id', data.customerProfileId);
@@ -708,23 +736,8 @@ export default function CheckoutPage() {
         window.dispatchEvent(new Event('easycoins-updated'));
       }
 
-      // Helper to dynamically load Razorpay checkout script if not yet loaded
-      const loadRazorpayScript = (): Promise<boolean> => {
-        return new Promise((resolve) => {
-          if (typeof window === 'undefined') return resolve(false);
-          if ((window as any).Razorpay) return resolve(true);
-          const script = document.createElement('script');
-          script.src = 'https://checkout.razorpay.com/v1/checkout.js';
-          script.async = true;
-          script.onload = () => resolve(true);
-          script.onerror = () => resolve(false);
-          document.body.appendChild(script);
-        });
-      };
-
-      const isScriptLoaded = await loadRazorpayScript();
       if (!isScriptLoaded || !(window as any).Razorpay) {
-        throw new Error('Razorpay SDK failed to load. Please check your internet connection.');
+        throw new Error('UPI payment gateway failed to load. Please check your internet connection.');
       }
 
       // If Razorpay order is returned, launch standard checkout modal
@@ -776,6 +789,8 @@ export default function CheckoutPage() {
                   deliveryFee: data.deliveryFee,
                   total: data.total,
                   deliveryZone: data.deliveryZone,
+                  deliveryDate: data.deliveryDate,
+                  deliveryPromise: data.deliveryPromise,
                   paymentId: paymentResp.razorpay_payment_id,
                   paymentStatus: 'paid',
                   status: 'confirmed',
@@ -884,7 +899,7 @@ export default function CheckoutPage() {
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 pb-16 md:pb-0">
-      <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="lazyOnload" />
+      <Script src="https://checkout.razorpay.com/v1/checkout.js" strategy="afterInteractive" />
       <Header />
       <main className="flex-1 py-10 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto w-full">
         {/* CHECKOUT STEPS HEADER */}
@@ -906,10 +921,10 @@ export default function CheckoutPage() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-8">
-          {/* LEFT FORM */}
-          <div className="md:col-span-7 space-y-6">
-            {step === 1 ? (
+        {step === 1 ? (
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-8">
+            {/* LEFT: DELIVERY ADDRESS FORM */}
+            <div className="md:col-span-7 space-y-6">
               <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 space-y-6 shadow-sm">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-4">
                   <h2 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
@@ -918,7 +933,7 @@ export default function CheckoutPage() {
                   </h2>
                   <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-800 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
                     <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    Live GPS & Delivery Check
+                    Live GPS &amp; Delivery Check
                   </span>
                 </div>
 
@@ -927,7 +942,7 @@ export default function CheckoutPage() {
                   <form onSubmit={handleSaveNewAddress} className="space-y-4 pt-2">
                     <div className="flex items-center justify-between bg-slate-50 p-3 rounded-2xl border border-slate-200">
                       <span className="text-xs font-bold text-slate-800">
-                        1. Pin Your Current Location on Map & Verify Delivery Availability
+                        1. Pin Your Current Location on Map &amp; Verify Delivery Availability
                       </span>
                     </div>
 
@@ -1112,6 +1127,9 @@ export default function CheckoutPage() {
 
                     setError(null);
                     setStep(2);
+                    if (typeof window !== 'undefined') {
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }
                   }}
                   className={`w-full py-4 rounded-xl font-bold text-base transition shadow-md min-h-[48px] mt-4 flex items-center justify-center gap-2 cursor-pointer ${isLocationServiceable
                     ? 'bg-emerald-800 hover:bg-emerald-900 text-white shadow-emerald-900/20'
@@ -1119,242 +1137,231 @@ export default function CheckoutPage() {
                     }`}
                 >
                   {isLocationServiceable ? (
-                    'Continue to Payment →'
+                    'Continue to Review & Payment →'
                   ) : (
                     '📍 Confirm Location on Map to Continue →'
                   )}
                 </button>
               </div>
-            ) : (
-              <div className="space-y-6">
-                {/* EASY COINS REWARD CLAIM SELECTOR */}
-                <RewardClaimSelector
-                  orderSubtotal={serverTotal?.subtotal ?? subtotal}
-                  customerBalance={customerCoinBalance}
-                  selectedRewards={selectedRewards}
-                  onUpdateRewards={(rews) => setSelectedRewards(rews)}
-                  appliedDiscountCoins={effectiveDiscountCoins}
-                  onUpdateDiscountCoins={handleUpdateDiscountCoins}
-                  disabled={loading}
-                />
+            </div>
 
-                {/* WEEKLY STREAK REWARD SELECTOR */}
-                <StreakRewardSelector
-                  availableRewards={availableStreakRewards}
-                  selectedReward={selectedStreakReward}
-                  onSelectReward={(rew) => {
-                    setSelectedStreakReward(rew);
-                    if (rew) {
-                      // Disallow coupon stacking if reward applied
-                      setAppliedCouponCode(null);
-                      setCouponCode('');
-                    }
-                  }}
-                  orderSubtotal={displaySubtotal}
-                  hasCouponApplied={!!appliedCouponCode}
-                  disabled={loading}
-                />
-
-                <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 space-y-6 shadow-sm">
-                  <h2 className="text-xl font-extrabold text-slate-900 flex items-center gap-2">
-                    <CreditCard className="w-5 h-5 text-emerald-700" />
-                    Select Payment Method
-                  </h2>
-
-                  <div className="space-y-3">
-                    <div className="p-4 border-2 border-emerald-600 bg-emerald-50/50 rounded-2xl flex items-center justify-between">
-                      <div>
-                        <h4 className="font-bold text-slate-900 text-sm">Razorpay Secure Checkout</h4>
-                        <p className="text-xs text-slate-500">UPI (GPay, PhonePe, Paytm), Credit/Debit Cards, NetBanking</p>
-                      </div>
-                      <ShieldCheck className="w-6 h-6 text-emerald-700" />
+            {/* RIGHT: COMPACT ORDER SUMMARY ON STEP 1 */}
+            <div className="md:col-span-5">
+              <div className="bg-white border border-slate-200 rounded-3xl p-6 space-y-4 shadow-sm sticky top-24">
+                <h3 className="font-bold text-slate-900 text-base border-b border-slate-100 pb-3">
+                  Order Summary ({items.length} {items.length === 1 ? 'item' : 'items'})
+                </h3>
+                <div className="space-y-3">
+                  {items.map(({ basket, quantity }) => (
+                    <div key={basket.id} className="flex justify-between items-start text-xs text-slate-700">
+                      <p className="font-semibold text-slate-900">{basket.name} × {quantity}</p>
+                      <span className="font-bold text-slate-900 shrink-0">₹{(basket.price * quantity).toFixed(2)}</span>
                     </div>
+                  ))}
+                </div>
+                <div className="border-t border-slate-100 pt-3 space-y-1.5 text-xs">
+                  <div className="flex justify-between text-slate-600">
+                    <span>Subtotal</span>
+                    <span className="font-semibold text-slate-900">₹{displaySubtotal.toFixed(2)}</span>
                   </div>
-
-                  <div className="bg-slate-50 p-4 rounded-2xl text-xs text-slate-600 space-y-1.5 border border-slate-200">
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-slate-900 text-xs">Delivering to:</span>
-                      <span className="text-[10px] font-bold uppercase bg-emerald-800 text-white px-2 py-0.5 rounded">
-                        {activeAddress.label}
-                      </span>
-                    </div>
-                    <p className="font-bold text-slate-900 text-sm">{activeAddress.fullName} ({activeAddress.phone})</p>
-                    <p>{activeAddress.flatNo}, {activeAddress.apartment}, {activeAddress.locality || 'Ghatkesar & Pocharam, Hyderabad (Active)'}, PIN {activeAddress.pincode || '500088'}</p>
+                  <div className="flex justify-between text-slate-600">
+                    <span>Delivery Fee</span>
+                    <span className={`font-bold ${isFreeDelivery ? 'text-emerald-700' : 'text-slate-900'}`}>
+                      {isFreeDelivery ? 'FREE' : `₹${displayDeliveryFee.toFixed(2)}`}
+                    </span>
                   </div>
-
-                  {serverTotal && !serverTotal.valid && (
-                    <div className="p-3.5 bg-amber-50 border border-amber-300 rounded-2xl text-amber-900 text-xs font-bold space-y-1">
-                      <p className="flex items-center gap-1.5">
-                        <span>⚠️</span>
-                        <span>{serverTotal.message || 'Cannot place order. Please check your cart.'}</span>
-                      </p>
-                    </div>
-                  )}
-
-                  <div className="flex gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setStep(1)}
-                      className="w-1/3 py-3.5 rounded-xl border border-slate-300 text-slate-700 font-bold text-sm hover:bg-slate-50 transition min-h-[48px]"
-                    >
-                      Back
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handlePlaceOrder}
-                      disabled={loading || pricingLoading || (serverTotal ? !serverTotal.valid : false)}
-                      className="w-2/3 py-3.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-black text-base transition shadow-lg min-h-[48px] disabled:opacity-60 disabled:cursor-not-allowed"
-                    >
-                      {loading ? 'Processing...' : pricingLoading ? 'Calculating...' : `Pay ₹${finalPayableAmount.toFixed(2)} & Place Order`}
-                    </button>
+                  <div className="border-t border-slate-100 pt-2 flex justify-between text-base font-black text-slate-900">
+                    <span>Total Payable</span>
+                    <span className="text-emerald-800">₹{finalPayableAmount.toFixed(2)}</span>
                   </div>
                 </div>
               </div>
-            )}
+            </div>
           </div>
-
-          {/* RIGHT SUMMARY */}
-          <div className="md:col-span-5">
-            <div className="bg-white border border-slate-200 rounded-3xl p-6 space-y-4 shadow-md sticky top-24">
-              <h3 className="font-bold text-slate-900 text-base border-b border-slate-100 pb-3">
-                Order Review ({items.length} item)
-              </h3>
-
-              <div className="space-y-3">
-                {items.map(({ basket, quantity, customizedItems }) => (
-                  <div key={basket.id} className="space-y-1.5 text-xs text-slate-700 border-b border-slate-100 pb-3">
-                    <div className="flex justify-between items-start">
-                      <div>
-                        <p className="font-bold text-slate-900">{basket.name} x {quantity}</p>
-                        {basket.compare_at_price && basket.compare_at_price > basket.price && (
-                          <div className="flex items-center gap-2 mt-0.5">
-                            <span className="line-through text-slate-400">₹{(basket.compare_at_price * quantity).toFixed(2)}</span>
-                            <span className="text-emerald-700 font-bold text-[10px] bg-emerald-50 px-1.5 py-0.5 rounded">
-                              Save ₹{((basket.compare_at_price - basket.price) * quantity).toFixed(2)}
-                            </span>
-                          </div>
-                        )}
-                      </div>
-                      <span className="font-bold text-slate-900">₹{(basket.price * quantity).toFixed(2)}</span>
+        ) : (
+          /* STEP 2: CLEAN, PROPERLY ORDERED REVIEW -> COUPON & REWARDS -> BILL SUMMARY -> UPI PAYMENT */
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+            {/* LEFT / TOP ON MOBILE: DELIVERY SUMMARY, ORDER REVIEW, COUPONS & REWARDS */}
+            <div className="md:col-span-7 space-y-5">
+              {/* 1. COMPACT DELIVERY ADDRESS */}
+              <div className="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-xs">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0 mt-0.5">
+                      <MapPin className="w-4 h-4" />
                     </div>
-
-                    {customizedItems && customizedItems.length > 0 && (
-                      <div className="mt-1 pl-2 border-l-2 border-emerald-400 bg-emerald-50/40 p-1.5 rounded-r-lg text-[11px] space-y-1">
-                        <span className="font-bold text-emerald-950 block text-[10px] uppercase tracking-wider">
-                          Selected {customizedItems.length} {customizedItems.length === 1 ? 'Item' : 'Items'}:
-                        </span>
-                        <div className="grid grid-cols-1 gap-0.5">
-                          {customizedItems.map((ci: any, cidx: number) => (
-                            <div key={cidx} className="flex justify-between text-[11px] text-slate-600">
-                              <span>• {ci.productName || ci.name} ({ci.quantity} {ci.unit})</span>
-                              <span className="font-semibold text-slate-700">₹{ci.price}</span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-
-              {/* COUPON SECTION */}
-              <div className="border-t border-slate-100 pt-3 space-y-2">
-                <form onSubmit={handleApplyCoupon} className="flex gap-2">
-                  <input
-                    type="text"
-                    placeholder="Coupon Code (e.g. EASY50)"
-                    value={couponCode}
-                    onChange={(e) => setCouponCode(e.target.value)}
-                    className="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs font-mono uppercase focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                  />
-                  <button
-                    type="submit"
-                    disabled={couponLoading || !couponCode.trim()}
-                    className="px-4 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl font-bold text-xs disabled:opacity-50 transition"
-                  >
-                    {couponLoading ? '...' : 'Apply'}
-                  </button>
-                </form>
-
-                {couponError && (
-                  <p className="text-[11px] font-semibold text-red-600 pl-1">{couponError}</p>
-                )}
-
-                {appliedCouponCode && (
-                  <div className="p-2.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 flex items-center justify-between">
-                    <div>
-                      <span className="font-bold font-mono">{appliedCouponCode}</span> applied!
-                      {displayCouponDiscount > 0 && (
-                        <p className="text-[10px] text-emerald-700">You save ₹{displayCouponDiscount.toFixed(2)}</p>
-                      )}
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAppliedCouponCode(null);
-                        setCouponCode('');
-                        recalculateTotal(undefined);
-                      }}
-                      className="text-[10px] text-red-600 font-bold underline"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {/* EASY COINS BASKET PURCHASE DISCOUNT SELECTOR (10 COINS = ₹1) */}
-              <div className="border-t border-slate-100 pt-3">
-                <div className="p-3 rounded-2xl bg-gradient-to-br from-amber-50 to-emerald-50/70 border border-amber-300 space-y-2.5 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="space-y-0.5">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-black text-amber-950 flex items-center gap-1">
-                          <span>🪙</span>
-                          <span>Easy Coins Basket Discount</span>
-                        </span>
-                        <span className="text-[10px] font-black uppercase bg-amber-400 text-emerald-950 px-2 py-0.5 rounded-full">
-                          10 Coins = ₹1
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-xs font-bold text-slate-500">Delivering to</span>
+                        <span className="text-[10px] font-bold uppercase bg-emerald-50 text-emerald-800 border border-emerald-200 px-2 py-0.5 rounded-full">
+                          {activeAddress.label}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-600">
-                        Available:{' '}
-                        <strong className="text-amber-900">
-                          {Math.max(0, customerCoinBalance - rewardItemsCoinsUsed)} Coins
-                        </strong>{' '}
-                        (Save up to ₹{(maxCoinsForBasketDiscount / 10).toFixed(2)})
+                      <p className="font-bold text-slate-900 text-sm">
+                        {activeAddress.fullName} • {activeAddress.phone}
+                      </p>
+                      <p className="text-xs text-slate-600 leading-relaxed">
+                        {activeAddress.flatNo}, {activeAddress.apartment}, {activeAddress.locality || 'Ghatkesar & Pocharam, Hyderabad'}, {activeAddress.pincode || '500088'}
                       </p>
                     </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setStep(1)}
+                    className="text-xs font-bold text-emerald-800 hover:text-emerald-950 px-3 py-1.5 rounded-lg border border-emerald-200 bg-emerald-50/70 hover:bg-emerald-100/70 transition shrink-0 cursor-pointer"
+                  >
+                    Change
+                  </button>
+                </div>
+              </div>
 
-                    {effectiveDiscountCoins > 0 ? (
+              {/* 2. ORDER ITEMS REVIEW */}
+              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-3.5">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
+                    <ShoppingBag className="w-4 h-4 text-emerald-700" />
+                    <span>Order Review</span>
+                  </h3>
+                  <span className="text-xs font-semibold text-slate-500">
+                    {items.length} {items.length === 1 ? 'item' : 'items'}
+                  </span>
+                </div>
+
+                <div className="space-y-3">
+                  {items.map(({ basket, quantity, customizedItems }) => (
+                    <div key={basket.id} className="space-y-1.5 text-xs text-slate-700 border-b border-slate-100 last:border-b-0 pb-3 last:pb-0">
+                      <div className="flex justify-between items-start gap-2">
+                        <div>
+                          <p className="font-bold text-slate-900 text-sm">{basket.name} × {quantity}</p>
+                          {basket.compare_at_price && basket.compare_at_price > basket.price && (
+                            <div className="flex items-center gap-2 mt-0.5">
+                              <span className="line-through text-slate-400">₹{(basket.compare_at_price * quantity).toFixed(2)}</span>
+                              <span className="text-emerald-700 font-bold text-[10px] bg-emerald-50 px-1.5 py-0.5 rounded">
+                                Save ₹{((basket.compare_at_price - basket.price) * quantity).toFixed(2)}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                        <span className="font-bold text-slate-900 text-sm shrink-0">₹{(basket.price * quantity).toFixed(2)}</span>
+                      </div>
+
+                      {customizedItems && customizedItems.length > 0 && (
+                        <div className="mt-1.5 pl-2.5 border-l-2 border-emerald-400 bg-slate-50 p-2 rounded-r-lg text-[11px] space-y-1">
+                          <span className="font-bold text-slate-700 block text-[10px] uppercase tracking-wider">
+                            {customizedItems.length} Selected {customizedItems.length === 1 ? 'Item' : 'Items'}
+                          </span>
+                          <div className="grid grid-cols-1 gap-0.5">
+                            {customizedItems.map((ci: any, cidx: number) => (
+                              <div key={cidx} className="flex justify-between text-[11px] text-slate-600">
+                                <span>• {ci.productName || ci.name} ({ci.quantity} {ci.unit})</span>
+                                <span className="font-semibold text-slate-700">₹{ci.price}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* 3. COUPON & EASY COINS OFFERS (BEFORE PAYMENT!) */}
+              <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-4">
+                <h3 className="font-bold text-slate-900 text-sm sm:text-base flex items-center gap-2">
+                  <Tag className="w-4 h-4 text-emerald-700" />
+                  <span>Coupons &amp; Discounts</span>
+                </h3>
+
+                {/* COUPON CODE INPUT */}
+                <div className="space-y-2">
+                  <form onSubmit={handleApplyCoupon} className="flex gap-2">
+                    <input
+                      type="text"
+                      placeholder="Enter coupon code (e.g. EASY50)"
+                      value={couponCode}
+                      onChange={(e) => setCouponCode(e.target.value)}
+                      className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm font-mono uppercase focus:ring-2 focus:ring-emerald-500 focus:outline-none min-h-[42px]"
+                    />
+                    <button
+                      type="submit"
+                      disabled={couponLoading || !couponCode.trim()}
+                      className="px-5 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl font-bold text-xs sm:text-sm disabled:opacity-45 transition cursor-pointer shrink-0"
+                    >
+                      {couponLoading ? '...' : 'Apply'}
+                    </button>
+                  </form>
+
+                  {couponError && (
+                    <p className="text-xs font-semibold text-red-600 pl-1">{couponError}</p>
+                  )}
+
+                  {appliedCouponCode && (
+                    <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 flex items-center justify-between">
+                      <div>
+                        <span className="font-bold font-mono">{appliedCouponCode}</span> applied
+                        {displayCouponDiscount > 0 && (
+                          <span className="text-emerald-700 font-semibold ml-1.5">
+                            (Saving ₹{displayCouponDiscount.toFixed(2)})
+                          </span>
+                        )}
+                      </div>
                       <button
                         type="button"
-                        onClick={() => handleUpdateDiscountCoins(0)}
-                        className="px-2.5 py-1.5 rounded-xl bg-red-100 hover:bg-red-200 text-red-700 font-bold text-[11px] transition shrink-0 cursor-pointer"
+                        onClick={() => {
+                          setAppliedCouponCode(null);
+                          setCouponCode('');
+                          recalculateTotal(undefined);
+                        }}
+                        className="text-xs text-red-600 font-bold hover:underline cursor-pointer"
                       >
                         Remove
                       </button>
-                    ) : (
-                      <button
-                        type="button"
-                        disabled={maxCoinsForBasketDiscount <= 0}
-                        onClick={() => handleUpdateDiscountCoins(maxCoinsForBasketDiscount)}
-                        className="px-3 py-1.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-bold text-[11px] transition disabled:opacity-40 shrink-0 cursor-pointer shadow-xs"
-                      >
-                        Apply Coins (-₹{(maxCoinsForBasketDiscount / 10).toFixed(2)})
-                      </button>
-                    )}
-                  </div>
+                    </div>
+                  )}
+                </div>
 
-                  {maxCoinsForBasketDiscount > 0 && (
-                    <div className="space-y-2 pt-1.5 border-t border-amber-200/70">
-                      <div className="flex items-center gap-2">
+                {/* COMPACT EASY COINS DISCOUNT (ONLY SHOWN WHEN CUSTOMER HAS COINS) */}
+                {(maxCoinsForBasketDiscount > 0 || effectiveDiscountCoins > 0) && (
+                  <div className="border-t border-slate-100 pt-3.5 space-y-2.5">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="space-y-0.5">
+                        <p className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-1.5">
+                          <span>🪙</span>
+                          <span>Easy Coins</span>
+                          <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
+                            10 Coins = ₹1
+                          </span>
+                        </p>
+                        <p className="text-[11px] text-slate-500">
+                          Available: <strong className="text-slate-700">{Math.max(0, customerCoinBalance - rewardItemsCoinsUsed)} Coins</strong> (up to ₹{(maxCoinsForBasketDiscount / 10).toFixed(2)} off)
+                        </p>
+                      </div>
+
+                      {effectiveDiscountCoins > 0 ? (
                         <button
                           type="button"
-                          onClick={() =>
-                            handleUpdateDiscountCoins(Math.max(0, effectiveDiscountCoins - 10))
-                          }
-                          className="px-2 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 font-black text-[11px] hover:bg-amber-100 cursor-pointer"
+                          onClick={() => handleUpdateDiscountCoins(0)}
+                          className="px-3 py-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 font-bold text-xs transition shrink-0 cursor-pointer"
+                        >
+                          Remove
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateDiscountCoins(maxCoinsForBasketDiscount)}
+                          className="px-3.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-bold text-xs transition shrink-0 cursor-pointer"
+                        >
+                          Use Coins (-₹{(maxCoinsForBasketDiscount / 10).toFixed(2)})
+                        </button>
+                      )}
+                    </div>
+
+                    {effectiveDiscountCoins > 0 && maxCoinsForBasketDiscount > 0 && (
+                      <div className="flex items-center gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => handleUpdateDiscountCoins(Math.max(0, effectiveDiscountCoins - 10))}
+                          className="px-2 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-800 font-bold text-[11px] hover:bg-slate-200 cursor-pointer"
                         >
                           -10
                         </button>
@@ -1369,159 +1376,172 @@ export default function CheckoutPage() {
                         />
                         <button
                           type="button"
-                          onClick={() =>
-                            handleUpdateDiscountCoins(
-                              Math.min(maxCoinsForBasketDiscount, effectiveDiscountCoins + 10)
-                            )
-                          }
-                          className="px-2 py-1 rounded-lg bg-white border border-amber-300 text-amber-900 font-black text-[11px] hover:bg-amber-100 cursor-pointer"
+                          onClick={() => handleUpdateDiscountCoins(Math.min(maxCoinsForBasketDiscount, effectiveDiscountCoins + 10))}
+                          className="px-2 py-1 rounded-lg bg-slate-100 border border-slate-200 text-slate-800 font-bold text-[11px] hover:bg-slate-200 cursor-pointer"
                         >
                           +10
                         </button>
-                      </div>
-                      <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-bold text-slate-700">
-                          Applying <strong>{effectiveDiscountCoins}</strong> Easy Coins
-                        </span>
-                        <span className="font-black text-emerald-800">
-                          - ₹{coinsDiscountAmount.toFixed(2)}
+                        <span className="text-xs font-bold text-emerald-800 shrink-0">
+                          -₹{coinsDiscountAmount.toFixed(2)}
                         </span>
                       </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              <div className="border-t border-slate-100 pt-3 space-y-2 text-xs">
-                {pricingLoading ? (
-                  <div className="flex items-center justify-center py-3">
-                    <EasyFarmLoader size="sm" text="Calculating secure total..." inline />
+                    )}
                   </div>
-                ) : (
-                  <>
-                    <div className="flex justify-between text-slate-600">
-                      <span>Subtotal</span>
-                      <span className="font-semibold text-slate-900">₹{displaySubtotal.toFixed(2)}</span>
-                    </div>
-
-                    {displayCouponDiscount > 0 && (
-                      <div className="flex justify-between text-emerald-700 font-bold">
-                        <span>Coupon Discount ({appliedCouponCode})</span>
-                        <span>- ₹{displayCouponDiscount.toFixed(2)}</span>
-                      </div>
-                    )}
-
-                    {coinsDiscountAmount > 0 && (
-                      <div className="flex justify-between text-amber-900 font-bold bg-amber-50 p-2 rounded-xl border border-amber-200">
-                        <span className="flex items-center gap-1.5">
-                          <span>🪙</span>
-                          <span>Easy Coins Discount ({effectiveDiscountCoins} Coins)</span>
-                        </span>
-                        <span className="text-emerald-800 font-black">
-                          - ₹{coinsDiscountAmount.toFixed(2)}
-                        </span>
-                      </div>
-                    )}
-
-                    <div className="flex justify-between text-slate-600">
-                      <span>Delivery Fee</span>
-                      <span className={`font-bold ${isFreeDelivery ? 'text-emerald-700' : 'text-slate-900'}`}>
-                        {isFreeDelivery ? 'FREE' : `₹${displayDeliveryFee.toFixed(2)}`}
-                      </span>
-                    </div>
-
-                    {!isFreeDelivery && serverTotal && (
-                      <p className="text-[10px] text-slate-400">
-                        Free delivery on orders above ₹{serverTotal.freeDeliveryThreshold}
-                      </p>
-                    )}
-
-                    {/* CLAIMED PHYSICAL REWARDS ROWS */}
-                    {selectedRewards.length > 0 && (
-                      <div className="p-3 bg-gradient-to-r from-amber-50 to-amber-100/60 border border-amber-300 rounded-2xl space-y-2 text-xs my-1">
-                        <div className="flex items-center justify-between border-b border-amber-200/80 pb-1.5">
-                          <span className="font-black text-amber-950 text-[11px] uppercase tracking-wider flex items-center gap-1">
-                            <span>🎁</span>
-                            <span>
-                              Extra Items Claimed ({selectedRewards.reduce((s, r) => s + r.quantity, 0)})
-                            </span>
-                          </span>
-                          <span className="font-bold text-amber-900 text-[11px]">
-                            🪙{' '}
-                            {selectedRewards.reduce(
-                              (s, r) => s + r.product.coin_cost * r.quantity,
-                              0
-                            )}{' '}
-                            Coins
-                          </span>
-                        </div>
-                        <div className="space-y-1.5">
-                          {selectedRewards.map(({ product: rew, quantity: rQty }) => (
-                            <div
-                              key={rew.id}
-                              className="flex items-center justify-between gap-2 text-xs"
-                            >
-                              <div className="min-w-0 pr-2">
-                                <p className="font-bold text-slate-900 truncate leading-tight">
-                                  {rew.name} {rQty > 1 ? `× ${rQty}` : ''}
-                                </p>
-                                <p className="text-[10px] text-amber-900 font-semibold">
-                                  {rew.package_size} • {rew.coin_cost * rQty} Easy Coins
-                                </p>
-                              </div>
-                              <span className="font-bold text-emerald-800 bg-emerald-100/80 px-2 py-0.5 rounded text-[11px] border border-emerald-300 shrink-0">
-                                ₹0.00
-                              </span>
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-
-                    {/* WEEKLY STREAK DISCOUNT ROW */}
-                    {selectedStreakReward && (
-                      <div className="flex justify-between text-emerald-800 font-bold bg-emerald-50/80 p-2 rounded-xl border border-emerald-200">
-                        <span className="flex items-center gap-1.5">
-                          <span>🔥</span>
-                          <span>{selectedStreakReward.milestone_title}</span>
-                        </span>
-                        <span>
-                          - ₹{streakDiscountAmount.toFixed(2)}
-                        </span>
-                      </div>
-                    )}
-
-                    <div className="border-t border-slate-100 pt-2 flex justify-between text-base font-black text-slate-900">
-                      <span>Total Payable</span>
-                      <span className="text-emerald-800">
-                        ₹{finalPayableAmount.toFixed(2)}
-                      </span>
-                    </div>
-
-                    {/* EASY COINS EARNED ON ORDER */}
-                    <div className="bg-gradient-to-r from-emerald-50 to-amber-50 border border-amber-200/80 rounded-xl p-2.5 flex items-center justify-between text-xs text-amber-950 font-bold mt-2">
-                      <span className="flex items-center gap-1.5">
-                        <span className="text-sm">🪙</span>
-                        <span>Easy Coins Earned:</span>
-                      </span>
-                      <span className="text-emerald-800 font-black">
-                        +{Math.floor((displaySubtotal / 100) * 10)} Coins
-                      </span>
-                    </div>
-                  </>
                 )}
               </div>
 
-              <div className="bg-emerald-900 text-white p-3.5 rounded-xl text-xs flex items-start gap-2.5">
-                <CheckCircle2 className="w-5 h-5 text-amber-300 shrink-0 mt-0.5" />
-                <div>
-                  <p className="font-bold text-amber-300">Sunday Delivery Promised</p>
-                  <p className="text-emerald-200 mt-0.5">Vegetables will be plucked fresh on Saturday morning in Chevella/Shankarpally and delivered to your doorstep.</p>
+              {/* OPTIONAL REWARD SELECTORS (AUTO-HIDDEN WHEN NONE AVAILABLE) */}
+              <StreakRewardSelector
+                availableRewards={availableStreakRewards}
+                selectedReward={selectedStreakReward}
+                onSelectReward={(rew) => {
+                  setSelectedStreakReward(rew);
+                  if (rew) {
+                    setAppliedCouponCode(null);
+                    setCouponCode('');
+                  }
+                }}
+                orderSubtotal={displaySubtotal}
+                hasCouponApplied={!!appliedCouponCode}
+                disabled={loading}
+              />
+
+              <RewardClaimSelector
+                orderSubtotal={serverTotal?.subtotal ?? subtotal}
+                customerBalance={customerCoinBalance}
+                selectedRewards={selectedRewards}
+                onUpdateRewards={(rews) => setSelectedRewards(rews)}
+                appliedDiscountCoins={effectiveDiscountCoins}
+                onUpdateDiscountCoins={handleUpdateDiscountCoins}
+                disabled={loading}
+              />
+            </div>
+
+            {/* RIGHT / BOTTOM ON MOBILE: BILL SUMMARY + UPI PAYMENT + PAY BUTTON */}
+            <div className="md:col-span-5">
+              <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 space-y-5 shadow-sm sticky top-24">
+                {/* BILL BREAKDOWN */}
+                <div className="space-y-2.5 text-xs sm:text-sm">
+                  <h3 className="font-bold text-slate-900 text-sm sm:text-base border-b border-slate-100 pb-2.5">
+                    Bill Summary
+                  </h3>
+
+                  {pricingLoading ? (
+                    <div className="flex items-center justify-center py-3">
+                      <EasyFarmLoader size="sm" text="Updating total..." inline />
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex justify-between text-slate-600">
+                        <span>Subtotal</span>
+                        <span className="font-semibold text-slate-900">₹{displaySubtotal.toFixed(2)}</span>
+                      </div>
+
+                      {displayCouponDiscount > 0 && (
+                        <div className="flex justify-between text-emerald-700 font-semibold">
+                          <span>Coupon ({appliedCouponCode})</span>
+                          <span>- ₹{displayCouponDiscount.toFixed(2)}</span>
+                        </div>
+                      )}
+
+                      {coinsDiscountAmount > 0 && (
+                        <div className="flex justify-between text-emerald-700 font-semibold">
+                          <span>Easy Coins ({effectiveDiscountCoins})</span>
+                          <span>- ₹{coinsDiscountAmount.toFixed(2)}</span>
+                        </div>
+                      )}
+
+                      {selectedStreakReward && streakDiscountAmount > 0 && (
+                        <div className="flex justify-between text-emerald-700 font-semibold">
+                          <span>{selectedStreakReward.milestone_title}</span>
+                          <span>- ₹{streakDiscountAmount.toFixed(2)}</span>
+                        </div>
+                      )}
+
+                      <div className="flex justify-between text-slate-600">
+                        <span>Delivery Fee</span>
+                        <span className={`font-bold ${isFreeDelivery ? 'text-emerald-700' : 'text-slate-900'}`}>
+                          {isFreeDelivery ? 'FREE' : `₹${displayDeliveryFee.toFixed(2)}`}
+                        </span>
+                      </div>
+
+                      {!isFreeDelivery && serverTotal && (
+                        <p className="text-[11px] text-slate-400">
+                          Free delivery on orders above ₹{serverTotal.freeDeliveryThreshold}
+                        </p>
+                      )}
+
+                      {selectedRewards.length > 0 && (
+                        <div className="pt-1.5 border-t border-slate-100 space-y-1">
+                          {selectedRewards.map(({ product: rew, quantity: rQty }) => (
+                            <div key={rew.id} className="flex justify-between text-xs text-amber-900 font-semibold">
+                              <span>🎁 {rew.name}{rQty > 1 ? ` × ${rQty}` : ''}</span>
+                              <span className="text-emerald-700 font-bold">FREE</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="border-t border-slate-200 pt-3 flex justify-between text-base font-black text-slate-900">
+                        <span>Total Payable</span>
+                        <span className="text-emerald-800">₹{finalPayableAmount.toFixed(2)}</span>
+                      </div>
+
+                      <div className="flex items-center justify-between text-[11px] text-emerald-800 bg-emerald-50/80 border border-emerald-100 rounded-xl px-3 py-2 font-semibold">
+                        <span>🪙 Easy Coins earned on this order</span>
+                        <span className="font-black">+{Math.floor((displaySubtotal / 100) * 10)} Coins</span>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {/* PAYMENT METHOD: UPI */}
+                <div className="border-t border-slate-100 pt-4 space-y-2.5">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    Payment Method
+                  </h4>
+                  <div className="p-3.5 border-2 border-emerald-700 bg-emerald-50/50 rounded-xl flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-lg bg-emerald-800 text-white flex items-center justify-center shrink-0">
+                        <Smartphone className="w-4 h-4" />
+                      </div>
+                      <div>
+                        <p className="font-bold text-slate-900 text-sm">UPI</p>
+                        <p className="text-[11px] text-slate-600">Google Pay, PhonePe, Paytm &amp; any UPI app</p>
+                      </div>
+                    </div>
+                    <ShieldCheck className="w-5 h-5 text-emerald-700 shrink-0" />
+                  </div>
+                </div>
+
+                {serverTotal && !serverTotal.valid && (
+                  <div className="p-3 bg-amber-50 border border-amber-300 rounded-xl text-amber-900 text-xs font-semibold">
+                    ⚠️ {serverTotal.message || 'Cannot place order. Please check your cart.'}
+                  </div>
+                )}
+
+                {/* PAY BUTTON AT THE BOTTOM */}
+                <div className="flex gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => setStep(1)}
+                    className="w-1/3 py-3.5 rounded-xl border border-slate-300 text-slate-700 font-bold text-sm hover:bg-slate-50 transition min-h-[48px] cursor-pointer"
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handlePlaceOrder}
+                    disabled={loading || pricingLoading || (serverTotal ? !serverTotal.valid : false)}
+                    className="w-2/3 py-3.5 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white font-black text-sm sm:text-base transition shadow-md min-h-[48px] disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    {loading ? 'Processing...' : pricingLoading ? 'Calculating...' : `Pay ₹${finalPayableAmount.toFixed(2)} via UPI`}
+                  </button>
                 </div>
               </div>
             </div>
           </div>
-        </div>
+        )}
       </main>
       <Footer />
       <BottomNav />

@@ -17,7 +17,6 @@ import {
   ShoppingBag,
   ShoppingCart,
   ListOrdered,
-  ArrowRight,
   Clock,
   ExternalLink,
 } from 'lucide-react';
@@ -93,8 +92,78 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
     if (!rawId) return;
 
     let isMounted = true;
-    setLoading(true);
+    let hydratedFromCache = false;
 
+    // 1. Instant 0ms render from checkout localStorage snapshot (avoids full-screen spinner right after UPI payment)
+    try {
+      const cached = localStorage.getItem(`easyfarm_order_${rawId}`);
+      if (cached) {
+        const parsed = JSON.parse(cached);
+        const nowIso = parsed.createdAt || new Date().toISOString();
+        const nextSun = new Date();
+        nextSun.setDate(nextSun.getDate() + ((7 - nextSun.getDay()) % 7 || 7));
+        const fallbackDeliveryDate = parsed.deliveryDate || nextSun.toISOString().split('T')[0];
+
+        setOrder({
+          id: rawId,
+          orderNumber: parsed.orderId || rawId,
+          status: parsed.status || 'confirmed',
+          delivery_date: fallbackDeliveryDate,
+          delivery_promise: parsed.deliveryPromise || 'by 6:00 PM',
+          created_at: nowIso,
+          updated_at: nowIso,
+          timeline: {
+            confirmed_at: nowIso,
+            harvested_at: null,
+            packed_at: null,
+            out_for_delivery_at: null,
+            delivered_at: null,
+          },
+          customer: {
+            name: parsed.address?.fullName || 'Resident',
+            phone: parsed.address?.phone || '',
+            email: parsed.address?.email || '',
+          },
+          address: {
+            formatted: `${parsed.address?.flatNo || ''}, ${parsed.address?.apartment || 'Singapore Township'}, ${parsed.address?.locality || 'Ghatkesar'}, Hyderabad, Telangana – ${parsed.address?.pincode || '500088'}`,
+            apartment: parsed.address?.apartment,
+            flatNo: parsed.address?.flatNo,
+            locality: parsed.address?.locality,
+            pincode: parsed.address?.pincode,
+          },
+          payment: {
+            isPaid: true,
+            status: 'paid',
+            statusText: 'Paid Successfully',
+            paymentId: parsed.paymentId,
+          },
+          pricing: {
+            subtotal: Number(parsed.subtotal) || 0,
+            deliveryFee: Number(parsed.deliveryFee) || 0,
+            discount:
+              (Number(parsed.couponDiscount) || 0) +
+              (Number(parsed.coinsDiscount?.discountAmount) || 0),
+            total: Number(parsed.total) || 0,
+          },
+          items: (parsed.items || []).map((i: any) => ({
+            name: i.basket?.name || i.name || 'Fresh Produce',
+            quantity: i.quantity || 1,
+            unitPrice: i.basket?.price || i.unitPrice || 45,
+            totalPrice: (i.quantity || 1) * (i.basket?.price || i.unitPrice || 45),
+            image: '/images/hero-vegetables.png',
+          })),
+        });
+        if (parsed.claimedReward) setClaimedReward(parsed.claimedReward);
+        hydratedFromCache = true;
+        setLoading(false);
+      }
+    } catch {}
+
+    if (!hydratedFromCache) {
+      setLoading(true);
+    }
+
+    // 2. Silently refresh live server tracking data in the background
     fetch(`/api/orders/${rawId}/track`)
       .then((res) => {
         if (!res.ok) throw new Error('Order not found');
@@ -107,77 +176,15 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
           if (data.order.claimedReward) {
             setClaimedReward(data.order.claimedReward);
           }
-        } else {
+        } else if (!hydratedFromCache) {
           setFetchError(data.error || 'Failed to load order');
         }
-
-        // Also check cached representation for claimed reward snapshot
-        try {
-          const cached = localStorage.getItem(`easyfarm_order_${rawId}`);
-          if (cached) {
-            const parsed = JSON.parse(cached);
-            if (parsed.claimedReward) setClaimedReward(parsed.claimedReward);
-          }
-        } catch {}
       })
       .catch((err) => {
         if (!isMounted) return;
-        // Fallback: check localStorage for offline/cached order representation
-        try {
-          const cached = localStorage.getItem(`easyfarm_order_${rawId}`);
-          if (cached) {
-            const parsed = JSON.parse(cached);
-            setOrder({
-              id: rawId,
-              orderNumber: parsed.orderId || rawId,
-              status: parsed.status || 'confirmed',
-              delivery_date: '2026-11-01',
-              delivery_promise: 'by 6:00 PM',
-              created_at: parsed.createdAt || new Date().toISOString(),
-              updated_at: parsed.createdAt || new Date().toISOString(),
-              timeline: {
-                confirmed_at: parsed.createdAt || new Date().toISOString(),
-                harvested_at: null,
-                packed_at: null,
-                out_for_delivery_at: null,
-                delivered_at: null,
-              },
-              customer: {
-                name: parsed.address?.fullName || 'Resident',
-                phone: parsed.address?.phone || '',
-                email: parsed.address?.email || '',
-              },
-              address: {
-                formatted: `${parsed.address?.flatNo || ''}, ${parsed.address?.apartment || 'Singapore Township'}, ${parsed.address?.locality || 'Ghatkesar'}, Hyderabad, Telangana – ${parsed.address?.pincode || '500088'}`,
-                apartment: parsed.address?.apartment,
-                flatNo: parsed.address?.flatNo,
-                locality: parsed.address?.locality,
-                pincode: parsed.address?.pincode,
-              },
-              payment: {
-                isPaid: true,
-                status: 'paid',
-                statusText: 'Paid Successfully',
-                paymentId: parsed.paymentId,
-              },
-              pricing: {
-                subtotal: parsed.subtotal || 105,
-                deliveryFee: parsed.deliveryFee || 0,
-                discount: parsed.couponDiscount || 15,
-                total: parsed.total || 90,
-              },
-              items: (parsed.items || []).map((i: any) => ({
-                name: i.basket?.name || i.name || 'Fresh Produce',
-                quantity: i.quantity || 1,
-                unitPrice: i.basket?.price || i.unitPrice || 45,
-                totalPrice: (i.quantity || 1) * (i.basket?.price || i.unitPrice || 45),
-                image: '/images/hero-vegetables.png',
-              })),
-            });
-            return;
-          }
-        } catch {}
-        setFetchError(err.message || 'Error fetching order');
+        if (!hydratedFromCache) {
+          setFetchError(err.message || 'Error fetching order');
+        }
       })
       .finally(() => {
         if (isMounted) setLoading(false);
@@ -549,36 +556,6 @@ export default function OrderDetailPage({ params }: { params: Promise<{ id: stri
               );
             })}
           </div>
-        </div>
-
-        {/* KNOW YOUR HARVEST BANNER */}
-        <div className="bg-gradient-to-r from-emerald-100/70 via-green-50 to-emerald-100/50 border border-emerald-200/80 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-sm shadow-emerald-100/40">
-          <div className="flex items-center gap-3.5 text-center sm:text-left w-full sm:w-auto">
-            <div className="relative w-14 h-14 rounded-xl overflow-hidden shrink-0 shadow-sm border border-emerald-200">
-              <Image
-                src="/images/know-your-harvest.jpg"
-                alt="Know your harvest"
-                fill
-                sizes="56px"
-                className="object-cover"
-              />
-            </div>
-            <div>
-              <h3 className="font-bold text-slate-900 text-sm sm:text-base">
-                Know your harvest
-              </h3>
-              <p className="text-xs text-slate-600 max-w-sm">
-                View details about the farm and batch information for your order.
-              </p>
-            </div>
-          </div>
-          <Link
-            href={`/transparency/${displayOrderNumber}`}
-            className="w-full sm:w-auto px-4 py-2.5 rounded-xl bg-emerald-900 hover:bg-emerald-950 text-white text-xs font-bold flex items-center justify-center gap-2 transition shrink-0 shadow-sm shadow-emerald-900/20"
-          >
-            <span>View harvest details</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
         </div>
 
         {/* ORDER SUMMARY CARD */}

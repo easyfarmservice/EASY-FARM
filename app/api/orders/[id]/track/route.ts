@@ -14,40 +14,7 @@ export async function GET(
     const rawId = String(id).trim();
     const supabase = createAdminClient();
 
-    // 1. Flexible lookup by UUID, notes matching (ORD-XXXXXX), or prefix match
-    let targetOrderId = rawId;
-
-    const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawId);
-
-    if (!isUUID) {
-      // Try searching notes for ORD-XXXXXX
-      const { data: matchedOrder } = await supabase
-        .from('orders')
-        .select('id')
-        .ilike('notes', `%${rawId}%`)
-        .limit(1)
-        .maybeSingle();
-
-      if (matchedOrder?.id) {
-        targetOrderId = matchedOrder.id;
-      } else {
-        // Fallback: search all orders by prefix
-        const clean = rawId.replace(/^(ORD-|EF)/i, '').toLowerCase();
-        const { data: all } = await supabase.from('orders').select('id');
-        const match = all?.find((o) =>
-          o.id.toLowerCase().startsWith(clean) ||
-          o.id.slice(0, 6).toLowerCase().startsWith(clean.slice(0, 4))
-        );
-        if (match) {
-          targetOrderId = match.id;
-        }
-      }
-    }
-
-    // 2. Fetch full order record with related profiles, addresses, items, and payments
-    const { data: order, error } = await supabase
-      .from('orders')
-      .select(`
+    const ORDER_TRACK_SELECT = `
         id,
         status,
         subtotal,
@@ -64,9 +31,57 @@ export async function GET(
         profiles(id, full_name, phone, email),
         order_items(id, basket_name, quantity, unit_price, total_price),
         payments(id, provider, provider_payment_id, provider_order_id, status, amount, created_at, updated_at)
-      `)
-      .eq('id', targetOrderId)
-      .maybeSingle();
+      `;
+
+    // 1. Single-query lookup by UUID or ORD-XXXXXX notes match (avoids 2 sequential round-trips)
+    const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(rawId);
+
+    let order: any = null;
+    let error: any = null;
+
+    if (isUUID) {
+      const res = await supabase
+        .from('orders')
+        .select(ORDER_TRACK_SELECT)
+        .eq('id', rawId)
+        .maybeSingle();
+      order = res.data;
+      error = res.error;
+    } else {
+      const res = await supabase
+        .from('orders')
+        .select(ORDER_TRACK_SELECT)
+        .ilike('notes', `%${rawId}%`)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      order = res.data;
+      error = res.error;
+
+      // Fallback only if not found in notes: search recent orders by ID prefix
+      if (!order) {
+        const clean = rawId.replace(/^(ORD-|EF)/i, '').toLowerCase();
+        const { data: recentOrders } = await supabase
+          .from('orders')
+          .select('id')
+          .order('created_at', { ascending: false })
+          .limit(200);
+        const match = recentOrders?.find(
+          (o) =>
+            o.id.toLowerCase().startsWith(clean) ||
+            o.id.slice(0, 6).toLowerCase().startsWith(clean.slice(0, 4))
+        );
+        if (match) {
+          const fallbackRes = await supabase
+            .from('orders')
+            .select(ORDER_TRACK_SELECT)
+            .eq('id', match.id)
+            .maybeSingle();
+          order = fallbackRes.data;
+          error = fallbackRes.error;
+        }
+      }
+    }
 
     if (error || !order) {
       return NextResponse.json(
