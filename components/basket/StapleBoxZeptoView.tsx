@@ -382,7 +382,7 @@ export function StapleBoxZeptoView({ basket, initialItems, allProducts = [] }: S
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#FBFBFA] text-slate-900 pb-32">
+    <div className="min-h-screen flex flex-col bg-[#FBFBFA] text-slate-900 pb-44 md:pb-32">
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
         {/* ── 1. PREMIUM PRODUCE HERO BANNER ──────────────────────────────── */}
         <div className="relative rounded-3xl overflow-hidden border border-[#E6DECE] bg-gradient-to-r from-[#FAF6ED] via-[#F5EEE2] to-[#EAE0CF] shadow-xs p-6 sm:p-10">
@@ -573,15 +573,15 @@ export function StapleBoxZeptoView({ basket, initialItems, allProducts = [] }: S
       </main>
 
       {/* ── 3. FIXED BOTTOM BASKET SUMMARY (FLOATING PILL) ───────────────── */}
-      <div className="fixed bottom-4 inset-x-4 z-40 max-w-4xl mx-auto pointer-events-none">
-        <div className="bg-[#0C4A34] text-white rounded-full sm:rounded-2xl p-2.5 sm:p-3 px-5 sm:px-6 shadow-2xl flex items-center justify-between gap-4 border border-emerald-800/80 pointer-events-auto">
+      <div className="fixed bottom-20 md:bottom-4 inset-x-3 sm:inset-x-4 z-[45] max-w-4xl mx-auto pointer-events-none">
+        <div className="bg-[#0C4A34] text-white rounded-full sm:rounded-2xl p-2.5 sm:p-3 px-4 sm:px-6 shadow-2xl flex items-center justify-between gap-3 sm:gap-4 border border-emerald-800/80 pointer-events-auto">
           {/* Left info */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <div className="w-9 h-9 rounded-full bg-emerald-800/80 flex items-center justify-center text-white shrink-0">
               <ShoppingBag className="w-4 h-4" />
             </div>
-            <div>
-              <div className="text-xs sm:text-sm font-black text-white">
+            <div className="min-w-0">
+              <div className="text-xs sm:text-sm font-black text-white truncate">
                 {currentItems.length} items &nbsp;|&nbsp; ₹{basketTotal}
               </div>
               <div className="text-[10px] text-emerald-200/80 hidden sm:block">
@@ -594,7 +594,7 @@ export function StapleBoxZeptoView({ basket, initialItems, allProducts = [] }: S
           <button
             type="button"
             onClick={handleReviewBasketClick}
-            className="px-5 sm:px-6 py-2.5 rounded-full bg-white hover:bg-emerald-50 text-[#0C4A34] font-black text-xs sm:text-sm transition shadow-md flex items-center gap-1.5 active:scale-95"
+            className="shrink-0 whitespace-nowrap px-4 sm:px-6 py-2.5 rounded-full bg-white hover:bg-emerald-50 text-[#0C4A34] font-black text-xs sm:text-sm transition shadow-md flex items-center gap-1.5 active:scale-95"
           >
             <span>Review Basket</span>
             <ArrowRight className="w-4 h-4" />
