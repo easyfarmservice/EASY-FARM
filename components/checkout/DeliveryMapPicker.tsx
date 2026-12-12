@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { MapPin, Navigation, AlertTriangle, CheckCircle2, Search, ArrowRight, Compass, RefreshCw, X, UserCheck } from 'lucide-react';
+import { MapPin, Navigation, AlertTriangle, CheckCircle2, Search, Compass, RefreshCw, X, UserCheck, Maximize2, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { EasyFarmLoader } from '@/components/ui/EasyFarmLoader';
 import { SERVICEABLE_COMMUNITIES } from '@/lib/constants';
@@ -109,6 +109,65 @@ export function DeliveryMapPicker({
   const zoneLayersRef = useRef<any[]>([]);
   const zoneBoundsRef = useRef<any>(null);
   const [hasZoneBounds, setHasZoneBounds] = useState(false);
+
+  // Mobile full-screen interactive map mode
+  const [isFullMap, setIsFullMap] = useState(false);
+  const coordsRef = useRef(coords);
+  coordsRef.current = coords;
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (isFullMap) {
+      const prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+
+      const handleKeyDown = (e: KeyboardEvent) => {
+        if (e.key === 'Escape') setIsFullMap(false);
+      };
+      window.addEventListener('keydown', handleKeyDown);
+
+      const triggerResize = () => {
+        if (!mapInstanceRef.current) return;
+        const c = coordsRef.current;
+        if (isGoogleMapsRef.current) {
+          const gMaps = (window as any).google?.maps;
+          if (gMaps?.event) {
+            gMaps.event.trigger(mapInstanceRef.current, 'resize');
+          }
+          mapInstanceRef.current.panTo({ lat: c.lat, lng: c.lng });
+        } else if (mapInstanceRef.current.invalidateSize) {
+          mapInstanceRef.current.invalidateSize();
+          mapInstanceRef.current.panTo([c.lat, c.lng]);
+        }
+      };
+
+      const raf = requestAnimationFrame(triggerResize);
+      const timer = setTimeout(triggerResize, 200);
+
+      return () => {
+        document.body.style.overflow = prevOverflow;
+        window.removeEventListener('keydown', handleKeyDown);
+        cancelAnimationFrame(raf);
+        clearTimeout(timer);
+      };
+    } else {
+      const timer = setTimeout(() => {
+        if (!mapInstanceRef.current) return;
+        const c = coordsRef.current;
+        if (isGoogleMapsRef.current) {
+          const gMaps = (window as any).google?.maps;
+          if (gMaps?.event) {
+            gMaps.event.trigger(mapInstanceRef.current, 'resize');
+          }
+          mapInstanceRef.current.panTo({ lat: c.lat, lng: c.lng });
+        } else if (mapInstanceRef.current.invalidateSize) {
+          mapInstanceRef.current.invalidateSize();
+          mapInstanceRef.current.panTo([c.lat, c.lng]);
+        }
+      }, 150);
+      return () => clearTimeout(timer);
+    }
+  }, [isFullMap]);
 
   const handleFitToZone = useCallback(() => {
     if (mapInstanceRef.current && zoneBoundsRef.current) {
@@ -1174,40 +1233,208 @@ export function DeliveryMapPicker({
         </div>
       )}
 
-      {/* MAP VIEW CONTAINER */}
-      <div className="relative rounded-2xl overflow-hidden border border-slate-200 shadow-inner bg-slate-100 h-[280px] sm:h-[320px] w-full">
-        <div ref={mapContainerRef} className="h-full w-full z-0" />
+      {/* MAP VIEW CONTAINER (EXPANDS FULL-SCREEN ON MOBILE TAP) */}
+      <div
+        className={
+          isFullMap
+            ? 'fixed inset-0 z-[100] bg-white flex flex-col h-[100dvh] w-screen'
+            : 'relative rounded-2xl overflow-hidden border border-slate-200 shadow-inner bg-slate-100 h-[280px] sm:h-[320px] w-full'
+        }
+      >
+        {/* FULL-SCREEN MAP HEADER + SEARCH BAR */}
+        {isFullMap && (
+          <div className="shrink-0 bg-white border-b border-slate-200 px-3 py-2.5 space-y-2 shadow-xs z-[450]">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setIsFullMap(false)}
+                  className="w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 flex items-center justify-center shrink-0 transition"
+                  aria-label="Close full map"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                </button>
+                <div className="min-w-0">
+                  <h3 className="text-sm font-black text-slate-900 truncate">Pin Delivery Location</h3>
+                  <p className="text-[11px] text-slate-500 truncate">Tap or drag pin to your exact doorstep</p>
+                </div>
+              </div>
 
-        {/* Service Zone Highlight Control Overlay */}
-        <div className="absolute top-3 right-3 z-[400] flex flex-col gap-1.5 items-end pointer-events-auto">
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-950/85 backdrop-blur-md border border-emerald-500/50 shadow-md text-[11px] font-bold text-emerald-200">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
-            <span>Serviceable Area (Green)</span>
+              <button
+                type="button"
+                onClick={handleUseCurrentLocation}
+                disabled={detectingGps}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold text-xs border border-emerald-200 transition shrink-0 disabled:opacity-50"
+              >
+                <Navigation className={`w-3.5 h-3.5 text-emerald-700 ${detectingGps ? 'animate-spin' : ''}`} />
+                <span>{detectingGps ? 'Locating...' : 'GPS'}</span>
+              </button>
+            </div>
+
+            <div className="relative">
+              <div className="relative flex items-center">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search apartment, society, or area..."
+                  value={searchQuery}
+                  onChange={handleSearchChange}
+                  onFocus={() => {
+                    if (suggestions.length > 0) setShowSuggestions(true);
+                  }}
+                  className="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-300 text-xs font-medium focus:ring-2 focus:ring-emerald-500 focus:outline-none min-h-[40px]"
+                />
+                {searching && (
+                  <RefreshCw className="w-3.5 h-3.5 text-slate-400 animate-spin absolute right-3" />
+                )}
+                {!searching && searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setSuggestions([]);
+                      setShowSuggestions(false);
+                    }}
+                    className="p-1 text-slate-400 hover:text-slate-600 absolute right-2"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {showSuggestions && suggestions.length > 0 && (
+                <div className="absolute left-0 right-0 top-full mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-[500] overflow-hidden divide-y divide-slate-100 max-h-56 overflow-y-auto">
+                  {suggestions.map((s) => (
+                    <button
+                      key={s.place_id}
+                      type="button"
+                      onClick={() => handleSelectSuggestion(s)}
+                      className="w-full text-left px-3.5 py-2.5 hover:bg-emerald-50/60 transition flex items-start gap-2.5 text-xs"
+                    >
+                      <MapPin className="w-3.5 h-3.5 text-emerald-700 shrink-0 mt-0.5" />
+                      <span className="text-slate-800 font-medium line-clamp-2 leading-relaxed">
+                        {s.display_name}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
-          {hasZoneBounds && (
+        )}
+
+        {/* LIVE MAP CANVAS WRAPPER (NEVER UNMOUNTED) */}
+        <div className={isFullMap ? 'relative flex-1 w-full bg-slate-100 overflow-hidden' : 'relative h-full w-full'}>
+          <div ref={mapContainerRef} className="h-full w-full z-0" />
+
+          {/* MOBILE TAP-TO-OPEN FULL MAP OVERLAY (INLINE MODE ONLY) */}
+          {!isFullMap && (
             <button
               type="button"
-              onClick={handleFitToZone}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/95 hover:bg-white text-emerald-900 text-[11px] font-bold shadow-md transition border border-emerald-200 hover:border-emerald-300"
+              onClick={() => setIsFullMap(true)}
+              aria-label="Open full-screen interactive map"
+              className="md:hidden absolute inset-0 z-[350] bg-transparent flex items-end justify-center pb-3 cursor-pointer"
             >
-              <Compass className="w-3.5 h-3.5 text-emerald-700" />
-              <span>Fit Delivery Zone</span>
+              <span className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-emerald-950/90 text-white text-xs font-bold shadow-lg border border-emerald-400/40 backdrop-blur-sm">
+                <Maximize2 className="w-3.5 h-3.5 text-emerald-300" />
+                <span>Tap map to view full screen</span>
+              </span>
             </button>
+          )}
+
+          {/* DESKTOP EXPAND BUTTON (INLINE MODE ONLY) */}
+          {!isFullMap && (
+            <button
+              type="button"
+              onClick={() => setIsFullMap(true)}
+              className="hidden md:inline-flex absolute bottom-3 right-3 z-[400] items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/95 hover:bg-white text-emerald-900 text-xs font-bold shadow-md border border-emerald-200 transition cursor-pointer"
+              aria-label="Expand map to full screen"
+            >
+              <Maximize2 className="w-3.5 h-3.5 text-emerald-700" />
+              <span>Full Map</span>
+            </button>
+          )}
+
+          {/* Service Zone Highlight Control Overlay */}
+          <div className="absolute top-3 right-3 z-[400] flex flex-col gap-1.5 items-end pointer-events-auto">
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-950/85 backdrop-blur-md border border-emerald-500/50 shadow-md text-[11px] font-bold text-emerald-200">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+              <span>Serviceable Area (Green)</span>
+            </div>
+            {hasZoneBounds && (
+              <button
+                type="button"
+                onClick={handleFitToZone}
+                className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/95 hover:bg-white text-emerald-900 text-[11px] font-bold shadow-md transition border border-emerald-200 hover:border-emerald-300"
+              >
+                <Compass className="w-3.5 h-3.5 text-emerald-700" />
+                <span>Fit Delivery Zone</span>
+              </button>
+            )}
+          </div>
+
+          {/* Loading overlay while auto-fetching GPS or checking serviceability */}
+          {(detectingGps || checkingServiceability) && (
+            <div className="absolute inset-0 bg-white/75 backdrop-blur-xs flex items-center justify-center z-[410]">
+              <EasyFarmLoader
+                size="sm"
+                text={
+                  detectingGps
+                    ? 'Auto-fetching your current GPS location...'
+                    : 'Checking if your address is deliverable...'
+                }
+                center={false}
+              />
+            </div>
           )}
         </div>
 
-        {/* Loading overlay while auto-fetching GPS or checking serviceability */}
-        {(detectingGps || checkingServiceability) && (
-          <div className="absolute inset-0 bg-white/75 backdrop-blur-xs flex items-center justify-center z-[400]">
-            <EasyFarmLoader
-              size="sm"
-              text={
-                detectingGps
-                  ? 'Auto-fetching your current GPS location...'
-                  : 'Checking if your address is deliverable...'
-              }
-              center={false}
-            />
+        {/* FULL-SCREEN MAP BOTTOM CONFIRMATION SHEET */}
+        {isFullMap && (
+          <div className="shrink-0 bg-white border-t border-slate-200 px-4 pt-3 pb-[max(0.85rem,env(safe-area-inset-bottom))] shadow-[0_-6px_24px_rgba(15,23,42,0.1)] z-[450] space-y-2.5">
+            <div className="flex items-start justify-between gap-2.5">
+              <div className="flex items-start gap-2 min-w-0">
+                <MapPin
+                  className={`w-4 h-4 shrink-0 mt-0.5 ${
+                    validation.isServiceable ? 'text-emerald-700' : 'text-amber-600'
+                  }`}
+                />
+                <div className="min-w-0">
+                  <p className="text-sm font-black text-slate-900 truncate">
+                    {validation.placeName || detectedPlaceName || 'Pinned Location'}
+                  </p>
+                  <p className="text-[11px] text-slate-600 line-clamp-1">
+                    {resolvedAddress} • PIN {validation.pincode || detectedPincode || '500088'}
+                  </p>
+                </div>
+              </div>
+              <span
+                className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full shrink-0 ${
+                  validation.isServiceable
+                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                    : 'bg-amber-100 text-amber-900 border border-amber-200'
+                }`}
+              >
+                {validation.isServiceable ? 'Serviceable' : 'Outside Zone'}
+              </span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsFullMap(false)}
+              className={`w-full py-3.5 rounded-xl font-black text-sm transition shadow-md min-h-[46px] flex items-center justify-center gap-2 cursor-pointer ${
+                validation.isServiceable
+                  ? 'bg-emerald-800 hover:bg-emerald-900 text-white'
+                  : 'bg-amber-600 hover:bg-amber-700 text-white'
+              }`}
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>
+                {validation.isServiceable
+                  ? 'Confirm This Location'
+                  : 'Back to Address Form'}
+              </span>
+            </button>
           </div>
         )}
       </div>
