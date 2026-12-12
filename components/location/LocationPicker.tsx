@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { MapPin, Navigation, ChevronRight, ChevronDown, X, Search, CheckCircle2, Map } from 'lucide-react';
 import { SERVICEABLE_COMMUNITIES } from '@/lib/constants';
 import dynamic from 'next/dynamic';
@@ -282,9 +283,27 @@ export function LocationPickerModal({ onClose, onSelect }: {
     }
   };
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4">
-      <div className="bg-white w-full sm:max-w-xl md:max-w-2xl rounded-t-3xl sm:rounded-3xl shadow-2xl overflow-hidden animate-in fade-in duration-200 flex flex-col max-h-[92vh] sm:max-h-[88vh]">
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [onClose]);
+
+  const modalContent = (
+    <div className="fixed inset-0 z-[90] flex items-stretch sm:items-center justify-center bg-black/60 backdrop-blur-xs p-0 sm:p-4">
+      <div className="bg-white w-full h-[100dvh] sm:h-auto sm:max-w-xl md:max-w-2xl rounded-none sm:rounded-3xl shadow-2xl overflow-hidden animate-in fade-in duration-200 flex flex-col sm:max-h-[90vh]">
 
         {/* HEADER */}
         <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-slate-100 shrink-0">
@@ -330,7 +349,7 @@ export function LocationPickerModal({ onClose, onSelect }: {
         </div>
 
         {/* BODY */}
-        <div className="px-5 py-2 space-y-4 overflow-y-auto flex-1">
+        <div className="px-4 sm:px-5 py-3 pb-[max(1.25rem,env(safe-area-inset-bottom))] space-y-4 overflow-y-auto flex-1">
           {viewMode === 'map' ? (
             <div className="space-y-3 pb-2">
               <DeliveryMapPicker
@@ -481,6 +500,9 @@ export function LocationPickerModal({ onClose, onSelect }: {
       </div>
     </div>
   );
+
+  if (!mounted || typeof document === 'undefined') return null;
+  return createPortal(modalContent, document.body);
 }
 
 // ── Location Picker Trigger (shown in Header) ─────────────────────────────────
