@@ -7,6 +7,7 @@ import { X, ArrowLeft, ArrowRight, Plus, Minus, ShoppingBag, Trash2 } from 'luci
 import { useCart } from './CartProvider';
 import { getVegetableImageUrl } from '@/lib/utils/vegetable-images';
 import { formatSubItemDisplay } from '@/lib/pricing-calculator';
+import { CustomBoxCartEditor } from './CustomBoxCartEditor';
 
 interface ReviewBasketDrawerProps {
   isOpen: boolean;
@@ -14,7 +15,7 @@ interface ReviewBasketDrawerProps {
 }
 
 export function ReviewBasketDrawer({ isOpen, onClose }: ReviewBasketDrawerProps) {
-  const { items, updateQuantity, removeFromCart, subtotal, totalItems } = useCart();
+  const { items, updateQuantity, updateCustomizedBasket, removeFromCart, subtotal, totalItems } = useCart();
 
   if (!isOpen) return null;
 
@@ -163,8 +164,18 @@ export function ReviewBasketDrawer({ isOpen, onClose }: ReviewBasketDrawerProps)
                       </div>
                     </div>
 
-                    {/* CUSTOMIZED ITEM BREAKDOWN (IF CUSTOMIZED) */}
-                    {hasVegetables && (
+                    {/* CUSTOMIZED ITEM BREAKDOWN */}
+                    {isCustom ? (
+                      <CustomBoxCartEditor
+                        basket={b}
+                        boxQuantity={cartItem.quantity}
+                        customizedItems={customized}
+                        onUpdateBox={updateCustomizedBasket}
+                        onRemoveBox={removeFromCart}
+                        onNavigateBuilder={onClose}
+                        compact={true}
+                      />
+                    ) : hasVegetables ? (
                       <div className="pt-2 border-t border-slate-100 space-y-2">
                         <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">
                           Vegetables Included ({customized.length}):
@@ -207,7 +218,7 @@ export function ReviewBasketDrawer({ isOpen, onClose }: ReviewBasketDrawerProps)
                           })}
                         </div>
                       </div>
-                    )}
+                    ) : null}
                   </div>
                 );
               })}

@@ -24,9 +24,10 @@ import { useCart } from '@/components/cart/CartProvider';
 import { useUserSession } from '@/components/auth/UserSessionProvider';
 import { getVegetableImageUrl } from '@/lib/utils/vegetable-images';
 import { formatSubItemDisplay } from '@/lib/pricing-calculator';
+import { CustomBoxCartEditor } from '@/components/cart/CustomBoxCartEditor';
 
 export default function CartPage() {
-  const { items, updateQuantity, removeFromCart, subtotal, totalItems } = useCart();
+  const { items, updateQuantity, updateCustomizedBasket, removeFromCart, subtotal, totalItems } = useCart();
   const { coinsBalance } = useUserSession();
 
   const [couponCode, setCouponCode] = useState('');
@@ -134,6 +135,9 @@ export default function CartPage() {
           if (Array.isArray(data.itemsBreakdown)) {
             setServerItemsBreakdown(data.itemsBreakdown);
           }
+        } else {
+          setServerSubtotal(null);
+          setServerItemsBreakdown([]);
         }
       } catch { }
     })();
@@ -339,7 +343,16 @@ export default function CartPage() {
                       </div>
 
                       {/* INCLUDED CROPS LIST BREAKDOWN */}
-                      {vegetables && vegetables.length > 0 && (
+                      {isCustom ? (
+                        <CustomBoxCartEditor
+                          basket={b}
+                          boxQuantity={quantity}
+                          customizedItems={vegetables}
+                          onUpdateBox={updateCustomizedBasket}
+                          onRemoveBox={removeFromCart}
+                          compact={false}
+                        />
+                      ) : vegetables && vegetables.length > 0 ? (
                         <div className="pt-3 border-t border-slate-100 space-y-2">
                           <div className="flex items-center justify-between text-xs font-bold text-slate-600">
                             <span>Selected Vegetables ({vegetables.length} items):</span>
@@ -392,7 +405,7 @@ export default function CartPage() {
                             })}
                           </div>
                         </div>
-                      )}
+                      ) : null}
                     </div>
                   );
                 })}

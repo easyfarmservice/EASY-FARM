@@ -19,78 +19,24 @@ import { Product, Basket } from '@/types/database';
 import { useCart } from '@/components/cart/CartProvider';
 import { ReviewBasketDrawer } from '@/components/cart/ReviewBasketDrawer';
 import { getVegetableImageUrl } from '@/lib/utils/vegetable-images';
-import { formatSubItemDisplay } from '@/lib/pricing-calculator';
+import {
+  getNetQuantityOptions,
+  getDefaultNetQuantityLabel,
+  calculateNetQuantityPrice,
+  formatSubItemDisplay,
+  type NetQuantityOption,
+} from '@/lib/pricing-calculator';
+
+export {
+  getNetQuantityOptions,
+  getDefaultNetQuantityLabel,
+  calculateNetQuantityPrice,
+  type NetQuantityOption,
+};
 
 interface CustomBoxZeptoViewProps {
   products: Product[];
   customBasket: Basket;
-}
-
-export interface NetQuantityOption {
-  label: string;
-  multiplier: number;
-}
-
-/**
- * Returns available net quantity tiers based on product's measurement unit
- */
-export function getNetQuantityOptions(unit: string = 'kg'): NetQuantityOption[] {
-  const u = (unit || 'kg').toLowerCase().trim();
-
-  // Leafy Greens / Bunches
-  if (u.includes('bunch')) {
-    return [
-      { label: '1 Bunch', multiplier: 1 },
-      { label: '2 Bunches', multiplier: 2 },
-      { label: '3 Bunches', multiplier: 3 },
-      { label: '4 Bunches', multiplier: 4 },
-      { label: '5 Bunches', multiplier: 5 },
-    ];
-  }
-
-  // Pieces / Count based items
-  if (u.includes('pcs') || u.includes('piece')) {
-    return [
-      { label: '1 pc', multiplier: 1 },
-      { label: '2 pcs', multiplier: 2 },
-      { label: '3 pcs', multiplier: 3 },
-      { label: '4 pcs', multiplier: 4 },
-      { label: '6 pcs', multiplier: 6 },
-    ];
-  }
-
-  // Gram items (e.g. Ginger, Garlic, Chillies)
-  if (u === 'g' || u === 'gram') {
-    return [
-      { label: '100 g', multiplier: 0.1 },
-      { label: '250 g', multiplier: 0.25 },
-      { label: '500 g', multiplier: 0.5 },
-      { label: '1 kg', multiplier: 1 },
-    ];
-  }
-
-  // Standard Vegetables priced per kg
-  return [
-    { label: '250 g', multiplier: 0.25 },
-    { label: '500 g', multiplier: 0.5 },
-    { label: '1 kg', multiplier: 1 },
-    { label: '1.5 kg', multiplier: 1.5 },
-    { label: '2 kg', multiplier: 2 },
-    { label: '3 kg', multiplier: 3 },
-    { label: '5 kg', multiplier: 5 },
-  ];
-}
-
-export function getDefaultNetQuantityLabel(unit: string = 'kg'): string {
-  const u = (unit || 'kg').toLowerCase().trim();
-  if (u.includes('bunch')) return '1 Bunch';
-  if (u.includes('pcs') || u.includes('piece')) return '1 pc';
-  if (u === 'g') return '250 g';
-  return '1 kg';
-}
-
-export function calculateNetQuantityPrice(basePrice: number, multiplier: number): number {
-  return Math.max(1, Math.round(basePrice * multiplier));
 }
 
 const CATEGORIES = [
