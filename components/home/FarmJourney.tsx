@@ -3,7 +3,7 @@ import { UserCheck, Scissors, CheckCircle, PackageCheck, Truck, Home, Sparkles }
 
 const DEFAULT_PIPELINE_STEPS = [
   { label: '1. Local Farmer', desc: 'Partnered smallholders in Telangana' },
-  { label: '2. Fresh Harvest', desc: 'Plucked Saturday morning' },
+  { label: '2. Fresh Harvest', desc: 'Plucked Sunday morning' },
   { label: '3. Quality Check', desc: 'Sorted & graded for purity' },
   { label: '4. Eco Packing', desc: 'Zero-plastic ventilated boxes' },
   { label: '5. Fast Dispatch', desc: 'Temperature-managed vehicles' },
@@ -23,7 +23,11 @@ export function FarmJourney({
   subtitle?: string;
   steps?: Array<{ label: string; desc: string }>;
 }) {
-  const displaySteps = steps && steps.length > 0 ? steps : DEFAULT_PIPELINE_STEPS;
+  const rawSteps = steps && steps.length > 0 ? steps : DEFAULT_PIPELINE_STEPS;
+  const displaySteps = rawSteps.map((st) => ({
+    ...st,
+    desc: st.desc.replace(/Saturday morning/gi, 'Sunday morning'),
+  }));
   const displayTagline = tagline || 'Farm-To-Home Pipeline';
   const displayTitle = title || 'The 36-Hour Freshness Journey';
   const displaySubtitle =

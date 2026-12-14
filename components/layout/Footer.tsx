@@ -172,7 +172,7 @@ export function Footer({ settings }: { settings?: any } = {}) {
           <p>{data.copyrightText}</p>
           <div className="flex items-center gap-2">
             <span>🌿</span>
-            <span>Harvested Saturday • Delivered Sunday • Zero Cold Storage</span>
+            <span>Harvested Sunday • Delivered Sunday • Zero Cold Storage</span>
           </div>
         </div>
       </div>

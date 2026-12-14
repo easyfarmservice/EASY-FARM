@@ -23,7 +23,7 @@ export default async function BasketsPage() {
           <div className="max-w-7xl mx-auto px-4 text-center space-y-2">
             <h1 className="text-3xl sm:text-5xl font-black">Weekly Vegetable Baskets</h1>
             <p className="text-emerald-200 text-sm sm:text-base max-w-xl mx-auto">
-              Plucked on Saturday morning, delivered to your doorstep in Ghatkesar &amp; Pocharam on Sunday by 6 PM.
+              Plucked on Sunday morning, delivered to your doorstep in Ghatkesar &amp; Pocharam on Sunday by 6 PM.
             </p>
           </div>
         </div>

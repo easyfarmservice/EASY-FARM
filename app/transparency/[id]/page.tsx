@@ -50,7 +50,7 @@ export default async function TransparencyPage({ params }: { params: Promise<{ i
 
             <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
               <span className="text-slate-400 font-medium">Harvest Date</span>
-              <p className="font-bold text-slate-900 text-sm">Saturday Morning (Plucked to order)</p>
+              <p className="font-bold text-slate-900 text-sm">Sunday Morning (Plucked to order)</p>
               <p className="text-slate-600 flex items-center gap-1">
                 <Calendar className="w-3.5 h-3.5 text-emerald-700" />
                 Delivered Sunday 6 PM

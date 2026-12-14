@@ -11,9 +11,9 @@ const DEFAULT_STEPS = [
   },
   {
     step: '02',
-    title: 'Harvested Fresh on Saturday',
+    title: 'Harvested Fresh on Sunday',
     description:
-      'Local Telangana farmers pluck vegetables on Saturday morning based on confirmed orders. Zero cold storage, no artificial waxes.',
+      'Local Telangana farmers pluck vegetables on Sunday morning based on confirmed orders. Zero cold storage, no artificial waxes.',
   },
   {
     step: '03',
@@ -36,7 +36,12 @@ export function HowItWorks({
   subtitle?: string;
   steps?: Array<{ step?: string; title: string; description: string }>;
 }) {
-  const displaySteps = steps && steps.length > 0 ? steps : DEFAULT_STEPS;
+  const rawSteps = steps && steps.length > 0 ? steps : DEFAULT_STEPS;
+  const displaySteps = rawSteps.map((s) => ({
+    ...s,
+    title: s.title.replace(/Harvested Fresh on Saturday/gi, 'Harvested Fresh on Sunday'),
+    description: s.description.replace(/Saturday morning/gi, 'Sunday morning'),
+  }));
   const displayTagline = tagline || 'Simple Weekly Routine';
   const displayTitle = title || 'How Easy Farm Works';
   const displaySubtitle =

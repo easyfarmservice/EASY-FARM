@@ -12,7 +12,7 @@ const DEFAULT_INDICATORS = [
   },
   {
     title: 'Zero Cold Storage Processing',
-    description: 'Picked Saturday morning, packed fresh, and delivered to your home by Sunday.',
+    description: 'Picked Sunday morning, packed fresh, and delivered to your home by Sunday.',
   },
   {
     title: 'Guaranteed Sunday Morning Delivery',

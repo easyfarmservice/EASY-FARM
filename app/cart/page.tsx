@@ -641,7 +641,14 @@ export default function CartPage() {
                   )}
 
                   <Link
-                    href="/"
+                    href={
+                      items.some((i) => {
+                        const b = i.basket || {};
+                        return Boolean(b.slug?.includes('custom') || (typeof b.id === 'string' && b.id.endsWith('4')));
+                      })
+                        ? '/select-vegetables#customize'
+                        : '/baskets'
+                    }
                     className="w-full py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs text-center block transition"
                   >
                     Add More Vegetables

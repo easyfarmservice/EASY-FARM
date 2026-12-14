@@ -85,7 +85,7 @@ export function BasketShowcase({ baskets }: BasketShowcaseProps) {
             Our Two Weekly Boxes
           </h2>
           <p className="text-slate-600 text-sm sm:text-base leading-relaxed">
-            Plucked straight from local Telangana soil every Saturday, delivered fresh to your door in Ghatkesar &amp; Pocharam, Hyderabad (Active) every Sunday. Choose our curated essential Staple Box or build your own Custom Box.
+            Plucked straight from local Telangana soil every Sunday morning, delivered fresh to your door in Ghatkesar &amp; Pocharam, Hyderabad (Active) every Sunday. Choose our curated essential Staple Box or build your own Custom Box.
           </p>
         </div>
 

@@ -195,7 +195,7 @@ export function CustomBoxCartEditor({
             ) : (
               <>
                 <Plus className="w-3 h-3" />
-                <span>Add More Items</span>
+                <span>Add More Veggies</span>
               </>
             )}
           </button>
@@ -304,9 +304,9 @@ export function CustomBoxCartEditor({
                 <button
                   type="button"
                   onClick={() => handleDeleteSubItem(cIdx)}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer"
-                  aria-label={`Remove ${it.productName} from Custom Box`}
-                  title="Remove item"
+                  className="p-1.5 rounded-lg bg-rose-50/70 text-rose-600 hover:bg-rose-100 hover:text-rose-700 transition cursor-pointer"
+                  aria-label={`Delete ${it.productName} from Custom Box`}
+                  title="Delete veggie"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>
