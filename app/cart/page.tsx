@@ -23,6 +23,7 @@ import { BottomNav } from '@/components/layout/BottomNav';
 import { useCart } from '@/components/cart/CartProvider';
 import { useUserSession } from '@/components/auth/UserSessionProvider';
 import { getVegetableImageUrl } from '@/lib/utils/vegetable-images';
+import { formatSubItemDisplay } from '@/lib/pricing-calculator';
 
 export default function CartPage() {
   const { items, updateQuantity, removeFromCart, subtotal, totalItems } = useCart();
@@ -353,8 +354,11 @@ export default function CartPage() {
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-[220px] overflow-y-auto pr-1">
                             {vegetables.map((cItem: any, cIdx: number) => {
-                              const displayQty = cItem.quantity ? `${cItem.quantity} ${cItem.unit || ''}`.trim() : cItem.unit || '';
-                              const itemPrice = Number(cItem.price) || 0;
+                              const { displayQuantity: displayQty, totalPrice: itemPrice } = formatSubItemDisplay(
+                                cItem.quantity,
+                                cItem.unit,
+                                cItem.price
+                              );
 
                               return (
                                 <div

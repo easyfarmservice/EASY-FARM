@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { X, ArrowLeft, ArrowRight, Plus, Minus, ShoppingBag, Trash2 } from 'lucide-react';
 import { useCart } from './CartProvider';
 import { getVegetableImageUrl } from '@/lib/utils/vegetable-images';
+import { formatSubItemDisplay } from '@/lib/pricing-calculator';
 
 interface ReviewBasketDrawerProps {
   isOpen: boolean;
@@ -170,8 +171,11 @@ export function ReviewBasketDrawer({ isOpen, onClose }: ReviewBasketDrawerProps)
                         </div>
                         <div className="max-h-48 overflow-y-auto space-y-1.5 pr-1 divide-y divide-slate-50">
                           {customized.map((it: any, cIdx: number) => {
-                            const displayQty = it.quantity ? `${it.quantity} ${it.unit || ''}`.trim() : it.unit || '';
-                            const itemPrice = Number(it.price) || 0;
+                            const { displayQuantity: displayQty, totalPrice: itemPrice } = formatSubItemDisplay(
+                              it.quantity,
+                              it.unit,
+                              it.price
+                            );
 
                             return (
                               <div

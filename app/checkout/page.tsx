@@ -18,6 +18,7 @@ import { RewardClaimSelector } from '@/components/rewards/RewardClaimSelector';
 import type { RewardProduct, ClaimedRewardSelection } from '@/types/easy-coins';
 import { StreakRewardSelector } from '@/components/streak/StreakRewardSelector';
 import type { WeeklyStreakReward } from '@/types/weekly-streak';
+import { formatSubItemDisplay } from '@/lib/pricing-calculator';
 
 const DeliveryMapPicker = dynamic(
   () => import('@/components/checkout/DeliveryMapPicker').then((mod) => mod.DeliveryMapPicker),
@@ -1259,12 +1260,19 @@ export default function CheckoutPage() {
                               {customizedItems.length} Selected {customizedItems.length === 1 ? 'Item' : 'Items'}
                             </span>
                             <div className="grid grid-cols-1 gap-0.5">
-                              {customizedItems.map((ci: any, cidx: number) => (
-                                <div key={cidx} className="flex justify-between text-[11px] text-slate-600">
-                                  <span>• {ci.productName || ci.name} ({ci.quantity} {ci.unit})</span>
-                                  <span className="font-semibold text-slate-700">₹{ci.price}</span>
-                                </div>
-                              ))}
+                              {customizedItems.map((ci: any, cidx: number) => {
+                                const { displayQuantity, totalPrice } = formatSubItemDisplay(
+                                  ci.quantity,
+                                  ci.unit,
+                                  ci.price
+                                );
+                                return (
+                                  <div key={cidx} className="flex justify-between text-[11px] text-slate-600">
+                                    <span>• {ci.productName || ci.name} ({displayQuantity})</span>
+                                    <span className="font-semibold text-slate-700">₹{totalPrice}</span>
+                                  </div>
+                                );
+                              })}
                             </div>
                           </div>
                         )}

@@ -19,6 +19,7 @@ import { Product, Basket } from '@/types/database';
 import { useCart } from '@/components/cart/CartProvider';
 import { ReviewBasketDrawer } from '@/components/cart/ReviewBasketDrawer';
 import { getVegetableImageUrl } from '@/lib/utils/vegetable-images';
+import { formatSubItemDisplay } from '@/lib/pricing-calculator';
 
 interface CustomBoxZeptoViewProps {
   products: Product[];
@@ -577,7 +578,7 @@ export function CustomBoxZeptoView({ products, customBasket }: CustomBoxZeptoVie
                               <Minus className="w-3.5 h-3.5" />
                             </button>
                             <span className="text-sm font-black text-emerald-950">
-                              {count} {count === 1 ? 'pack' : 'packs'}
+                              {formatSubItemDisplay(count, currentNetLabel, calculatedUnitPrice).displayQuantity}
                             </span>
                             <button
                               type="button"

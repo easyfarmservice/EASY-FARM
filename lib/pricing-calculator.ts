@@ -316,6 +316,72 @@ export function calculateMarketPriceForQuantity(
 }
 
 /**
+ * Formats a basket sub-item's quantity and total line price cleanly without duplicating pack count.
+ * E.g. `{ quantity: 1, unit: '2 kg', price: 40 }` -> `{ displayQuantity: '2 kg', totalPrice: 40 }`.
+ * `{ quantity: 2, unit: '500 g', price: 20 }` -> `{ displayQuantity: '1 kg', totalPrice: 40 }`.
+ */
+export function formatSubItemDisplay(
+  rawQuantity: number | string | undefined,
+  rawUnit: string | undefined,
+  rawPrice?: number | string
+): { displayQuantity: string; totalPrice: number } {
+  const unitStr = String(rawUnit || '').trim();
+  const qty = Math.max(0, Number(rawQuantity) || 0) || 1;
+  const price = Number(rawPrice) || 0;
+
+  const embeddedMatch = unitStr.match(/^(\d+(?:\.\d+)?)\s*(.+)$/);
+  if (embeddedMatch) {
+    const tierAmount = parseFloat(embeddedMatch[1]);
+    const tierUnitLabel = embeddedMatch[2].trim();
+    const totalPrice = Math.round(price * qty * 100) / 100;
+
+    if (qty === 1) {
+      return { displayQuantity: unitStr, totalPrice };
+    }
+
+    const totalAmount = Math.round(tierAmount * qty * 1000) / 1000;
+    const normU = tierUnitLabel.toLowerCase();
+
+    if (normU === 'g' || normU === 'gm' || normU === 'gms' || normU === 'gram' || normU === 'grams') {
+      if (totalAmount >= 1000 && totalAmount % 250 === 0) {
+        return { displayQuantity: `${totalAmount / 1000} kg`, totalPrice };
+      }
+      return { displayQuantity: `${totalAmount} g`, totalPrice };
+    }
+
+    if (normU === 'kg' || normU === 'kgs' || normU === 'kilo') {
+      return { displayQuantity: `${totalAmount} kg`, totalPrice };
+    }
+
+    if (normU.startsWith('bunch')) {
+      return {
+        displayQuantity: `${totalAmount} ${totalAmount === 1 ? 'Bunch' : 'Bunches'}`,
+        totalPrice,
+      };
+    }
+
+    if (normU === 'pc' || normU === 'pcs' || normU.startsWith('piece')) {
+      return {
+        displayQuantity: `${totalAmount} ${totalAmount === 1 ? 'pc' : 'pcs'}`,
+        totalPrice,
+      };
+    }
+
+    if (normU.startsWith('pack')) {
+      return {
+        displayQuantity: `${totalAmount} ${totalAmount === 1 ? 'pack' : 'packs'}`,
+        totalPrice,
+      };
+    }
+
+    return { displayQuantity: `${totalAmount} ${tierUnitLabel}`.trim(), totalPrice };
+  }
+
+  const displayQuantity = `${qty} ${unitStr}`.trim();
+  return { displayQuantity, totalPrice: price };
+}
+
+/**
  * Format currency in Indian Rupee format (₹)
  */
 export function formatCurrency(amount: number): string {
