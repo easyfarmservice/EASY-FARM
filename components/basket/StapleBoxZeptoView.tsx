@@ -183,10 +183,11 @@ export function StapleBoxZeptoView({ basket, initialItems, allProducts = [] }: S
         const data = await res.json();
 
         if (data.success) {
-          if (data.basketPrice) {
+          const liveBasketPrice = data.basketDailyPrice ?? data.basketPrice;
+          if (liveBasketPrice) {
             setBasketDetails((prev) => ({
               ...prev,
-              price: data.basketPrice,
+              price: liveBasketPrice,
               compare_at_price: data.basketComparePrice ?? prev.compare_at_price,
             }));
           }
@@ -326,8 +327,8 @@ export function StapleBoxZeptoView({ basket, initialItems, allProducts = [] }: S
 
     updated[targetItemIndex] = {
       ...selectedAltForModal,
-      quantity: target.quantity,
-      unit: target.unit,
+      quantity: selectedAltForModal.quantity || 1,
+      unit: selectedAltForModal.unit || 'kg',
       isSwapped: true,
       replacedProductName: target.isSwapped ? target.replacedProductName : target.name,
     };

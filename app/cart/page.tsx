@@ -38,6 +38,8 @@ export default function CartPage() {
 
   const [deliveryFee, setDeliveryFee] = useState(0);
   const [isFreeDelivery, setIsFreeDelivery] = useState(true);
+  const [serverSubtotal, setServerSubtotal] = useState<number | null>(null);
+  const [serverItemsBreakdown, setServerItemsBreakdown] = useState<Array<{ unitPrice: number; totalPrice: number }>>([]);
 
   // Easy Coins Basket Discount State (10 Easy Coins = ₹1 Rupee)
   const [availableCoins, setAvailableCoins] = useState<number>(coinsBalance || 150);
@@ -125,12 +127,19 @@ export default function CartPage() {
         if (data.valid) {
           setDeliveryFee(data.deliveryFee ?? 0);
           setIsFreeDelivery(Boolean(data.isFreeDelivery));
+          if (typeof data.subtotal === 'number') {
+            setServerSubtotal(data.subtotal);
+          }
+          if (Array.isArray(data.itemsBreakdown)) {
+            setServerItemsBreakdown(data.itemsBreakdown);
+          }
         }
       } catch { }
     })();
   }, [items, appliedCouponCode]);
 
-  const basePayableBeforeCoins = Math.max(0, subtotal - discountAmount + deliveryFee);
+  const effectiveSubtotal = serverSubtotal ?? subtotal;
+  const basePayableBeforeCoins = Math.max(0, effectiveSubtotal - discountAmount + deliveryFee);
   const maxCoinsApplicable = Math.min(
     Math.max(0, availableCoins - claimedItemsCoins),
     Math.max(0, Math.floor(Math.max(0, basePayableBeforeCoins - 1) * 10))
@@ -292,7 +301,7 @@ export default function CartPage() {
                           <h3 className="font-black text-slate-900 text-lg mt-0.5 truncate">{b.name || 'Weekly Box'}</h3>
                           <p className="text-xs text-slate-500 line-clamp-1">{b.description || ''}</p>
                           <div className="flex items-baseline gap-2 mt-1">
-                            <span className="text-lg font-black text-emerald-950">₹{b.price ?? 185}</span>
+                            <span className="text-lg font-black text-emerald-950">₹{serverItemsBreakdown[idx]?.unitPrice ?? b.price ?? 185}</span>
                             <span className="text-xs text-slate-400">/ box</span>
                           </div>
                         </div>
@@ -553,7 +562,7 @@ export default function CartPage() {
                 <div className="space-y-3 text-xs pt-2 border-t border-slate-100">
                   <div className="flex justify-between text-slate-600">
                     <span>Basket Subtotal:</span>
-                    <span className="font-bold text-slate-900">₹{subtotal.toFixed(2)}</span>
+                    <span className="font-bold text-slate-900">₹{effectiveSubtotal.toFixed(2)}</span>
                   </div>
 
                   {couponApplied && (

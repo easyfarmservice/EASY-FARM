@@ -1152,12 +1152,16 @@ export default function CheckoutPage() {
                   Order Summary ({items.length} {items.length === 1 ? 'item' : 'items'})
                 </h3>
                 <div className="space-y-3">
-                  {items.map(({ basket, quantity }) => (
-                    <div key={basket.id} className="flex justify-between items-start text-xs text-slate-700">
-                      <p className="font-semibold text-slate-900">{basket.name} × {quantity}</p>
-                      <span className="font-bold text-slate-900 shrink-0">₹{(basket.price * quantity).toFixed(2)}</span>
-                    </div>
-                  ))}
+                  {items.map(({ basket, quantity }, idx) => {
+                    const serverItem = serverTotal?.itemsBreakdown?.[idx];
+                    const itemLineTotal = serverItem ? serverItem.totalPrice : basket.price * quantity;
+                    return (
+                      <div key={basket.id} className="flex justify-between items-start text-xs text-slate-700">
+                        <p className="font-semibold text-slate-900">{basket.name} × {quantity}</p>
+                        <span className="font-bold text-slate-900 shrink-0">₹{itemLineTotal.toFixed(2)}</span>
+                      </div>
+                    );
+                  })}
                 </div>
                 <div className="border-t border-slate-100 pt-3 space-y-1.5 text-xs">
                   <div className="flex justify-between text-slate-600">
@@ -1228,40 +1232,45 @@ export default function CheckoutPage() {
                 </div>
 
                 <div className="space-y-3">
-                  {items.map(({ basket, quantity, customizedItems }) => (
-                    <div key={basket.id} className="space-y-1.5 text-xs text-slate-700 border-b border-slate-100 last:border-b-0 pb-3 last:pb-0">
-                      <div className="flex justify-between items-start gap-2">
-                        <div>
-                          <p className="font-bold text-slate-900 text-sm">{basket.name} × {quantity}</p>
-                          {basket.compare_at_price && basket.compare_at_price > basket.price && (
-                            <div className="flex items-center gap-2 mt-0.5">
-                              <span className="line-through text-slate-400">₹{(basket.compare_at_price * quantity).toFixed(2)}</span>
-                              <span className="text-emerald-700 font-bold text-[10px] bg-emerald-50 px-1.5 py-0.5 rounded">
-                                Save ₹{((basket.compare_at_price - basket.price) * quantity).toFixed(2)}
-                              </span>
-                            </div>
-                          )}
-                        </div>
-                        <span className="font-bold text-slate-900 text-sm shrink-0">₹{(basket.price * quantity).toFixed(2)}</span>
-                      </div>
-
-                      {customizedItems && customizedItems.length > 0 && (
-                        <div className="mt-1.5 pl-2.5 border-l-2 border-emerald-400 bg-slate-50 p-2 rounded-r-lg text-[11px] space-y-1">
-                          <span className="font-bold text-slate-700 block text-[10px] uppercase tracking-wider">
-                            {customizedItems.length} Selected {customizedItems.length === 1 ? 'Item' : 'Items'}
-                          </span>
-                          <div className="grid grid-cols-1 gap-0.5">
-                            {customizedItems.map((ci: any, cidx: number) => (
-                              <div key={cidx} className="flex justify-between text-[11px] text-slate-600">
-                                <span>• {ci.productName || ci.name} ({ci.quantity} {ci.unit})</span>
-                                <span className="font-semibold text-slate-700">₹{ci.price}</span>
+                  {items.map(({ basket, quantity, customizedItems }, idx) => {
+                    const serverItem = serverTotal?.itemsBreakdown?.[idx];
+                    const unitPrice = serverItem ? serverItem.unitPrice : basket.price;
+                    const itemLineTotal = serverItem ? serverItem.totalPrice : basket.price * quantity;
+                    return (
+                      <div key={basket.id} className="space-y-1.5 text-xs text-slate-700 border-b border-slate-100 last:border-b-0 pb-3 last:pb-0">
+                        <div className="flex justify-between items-start gap-2">
+                          <div>
+                            <p className="font-bold text-slate-900 text-sm">{basket.name} × {quantity}</p>
+                            {basket.compare_at_price && basket.compare_at_price > unitPrice && (
+                              <div className="flex items-center gap-2 mt-0.5">
+                                <span className="line-through text-slate-400">₹{(basket.compare_at_price * quantity).toFixed(2)}</span>
+                                <span className="text-emerald-700 font-bold text-[10px] bg-emerald-50 px-1.5 py-0.5 rounded">
+                                  Save ₹{((basket.compare_at_price - unitPrice) * quantity).toFixed(2)}
+                                </span>
                               </div>
-                            ))}
+                            )}
                           </div>
+                          <span className="font-bold text-slate-900 text-sm shrink-0">₹{itemLineTotal.toFixed(2)}</span>
                         </div>
-                      )}
-                    </div>
-                  ))}
+
+                        {customizedItems && customizedItems.length > 0 && (
+                          <div className="mt-1.5 pl-2.5 border-l-2 border-emerald-400 bg-slate-50 p-2 rounded-r-lg text-[11px] space-y-1">
+                            <span className="font-bold text-slate-700 block text-[10px] uppercase tracking-wider">
+                              {customizedItems.length} Selected {customizedItems.length === 1 ? 'Item' : 'Items'}
+                            </span>
+                            <div className="grid grid-cols-1 gap-0.5">
+                              {customizedItems.map((ci: any, cidx: number) => (
+                                <div key={cidx} className="flex justify-between text-[11px] text-slate-600">
+                                  <span>• {ci.productName || ci.name} ({ci.quantity} {ci.unit})</span>
+                                  <span className="font-semibold text-slate-700">₹{ci.price}</span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 

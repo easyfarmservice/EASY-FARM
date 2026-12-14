@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin';
 import { Basket } from '@/types/database';
 import { UnifiedBasketService } from './unified-basket.service';
+import { calculateItemPriceForQuantity } from '@/lib/pricing-calculator';
 
 export interface CalculationItem {
   basketId: string;
@@ -225,14 +226,53 @@ export class PricingService {
           prodMap.set(p.name.toLowerCase(), p);
         });
 
+        const dbBasketItemMap = new Map<string, any>();
+        if (Array.isArray(dbBasket.items)) {
+          dbBasket.items.forEach((bi: any) => {
+            if (bi.product_id) dbBasketItemMap.set(bi.product_id, bi);
+            if (bi.product?.id) dbBasketItemMap.set(bi.product.id, bi);
+            if (bi.product?.slug) dbBasketItemMap.set(bi.product.slug, bi);
+            if (bi.product?.name) dbBasketItemMap.set(bi.product.name.toLowerCase(), bi);
+          });
+        }
+
         let serverVerifiedCustomSum = 0;
         for (const sub of item.customizedItems) {
           const matchedProd =
             prodMap.get(sub.productId || sub.id) ||
             prodMap.get(String(sub.productName || sub.name || '').toLowerCase());
-          const subQty = Math.max(1, Number(sub.quantity) || 1);
+          const subQty = Math.max(0.01, Number(sub.quantity) || 1);
+
+          if (!isCustomBox) {
+            // Staple Box item: match authoritative DB basket item first when unswapped,
+            // otherwise compute proportional rate using item quantity + unit.
+            const matchedDbItem =
+              !sub.isSwapped
+                ? dbBasketItemMap.get(sub.productId || sub.id) ||
+                  dbBasketItemMap.get(String(sub.productName || sub.name || '').toLowerCase())
+                : null;
+
+            if (matchedDbItem && Number(matchedDbItem.item_price) > 0) {
+              serverVerifiedCustomSum += Number(matchedDbItem.item_price);
+            } else if (matchedProd) {
+              const authoritativeSubPrice = Math.max(
+                1,
+                calculateItemPriceForQuantity(
+                  Number(matchedProd.price),
+                  matchedProd.unit || 'kg',
+                  subQty,
+                  sub.unit || matchedProd.unit || 'kg'
+                )
+              );
+              serverVerifiedCustomSum += authoritativeSubPrice;
+            } else {
+              serverVerifiedCustomSum += Math.max(15, Number(sub.price || 35));
+            }
+            continue;
+          }
+
+          // Custom Box: `sub.unit` carries tier label ("500 g", "1 kg", etc.) and `sub.quantity` is pack count
           if (matchedProd) {
-            // Verify client sub-item price is not tampered below authoritative catalog rate
             const uStr = String(sub.unit || matchedProd.unit || 'kg').toLowerCase().trim();
             let multiplier = 1;
             if (uStr === '100 g' || uStr === '100g') multiplier = 0.1;
@@ -259,16 +299,17 @@ export class PricingService {
               : Math.max(1, Math.round(Number(matchedProd.price) * multiplier));
             const clientSubPrice = Number(sub.price || 0);
             const verifiedSubPrice = clientSubPrice >= expectedMinPrice ? clientSubPrice : expectedMinPrice;
-            serverVerifiedCustomSum += isCustomBox ? verifiedSubPrice * subQty : verifiedSubPrice;
+            serverVerifiedCustomSum += verifiedSubPrice * Math.max(1, Math.round(subQty));
           } else {
-            serverVerifiedCustomSum += Math.max(15, Number(sub.price || 35)) * (isCustomBox ? subQty : 1);
+            serverVerifiedCustomSum += Math.max(15, Number(sub.price || 35)) * Math.max(1, Math.round(subQty));
           }
         }
-        unitPrice = Math.max(serverVerifiedCustomSum, typeof item.customPrice === 'number' ? item.customPrice : 0);
+        unitPrice = isCustomBox
+          ? Math.max(serverVerifiedCustomSum, typeof item.customPrice === 'number' ? item.customPrice : 0)
+          : serverVerifiedCustomSum;
       } else if (typeof item.customPrice === 'number' && item.customPrice > 0) {
-        // Without customizedItems breakdown, allow customPrice for Custom Box or >= 75% of fixed basket price
-        const minAllowedPrice = isCustomBox ? 1 : Math.round(authoritativeBasketPrice * 0.75);
-        unitPrice = item.customPrice >= minAllowedPrice ? item.customPrice : authoritativeBasketPrice;
+        // Without customizedItems breakdown, Custom Box uses customPrice and Staple Box uses authoritative DB price
+        unitPrice = isCustomBox ? item.customPrice : authoritativeBasketPrice;
       }
 
       const compareAt = typeof item.compareAtPrice === 'number' && item.compareAtPrice > 0
