@@ -20,6 +20,33 @@ const CalculatePayloadSchema = z.object({
   customerEmail: z.string().optional().nullable(),
 });
 
+export async function GET() {
+  try {
+    const settings = await PricingService.getBusinessSettings();
+    const isFree = settings.isDeliveryFree || settings.baseDeliveryFee === 0;
+    return NextResponse.json(
+      {
+        valid: true,
+        isDeliveryFree: isFree,
+        baseDeliveryFee: settings.baseDeliveryFee,
+        freeDeliveryThreshold: settings.freeDeliveryThreshold,
+        deliveryFee: isFree ? 0 : settings.baseDeliveryFee,
+      },
+      {
+        headers: {
+          'Cache-Control': 'no-store, no-cache, must-revalidate',
+        },
+      }
+    );
+  } catch (err: any) {
+    console.error('Delivery settings calculation error:', err);
+    return NextResponse.json(
+      { valid: false, message: 'Failed to load delivery settings' },
+      { status: 500 }
+    );
+  }
+}
+
 export async function POST(req: NextRequest) {
   // 1. Rate limiting
   const rateCheck = checkRateLimit(req, 60, 60);

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { PricingService } from '@/services/pricing.service';
+import { invalidateBasketsCache } from '@/services/basket.service';
 import { revalidatePath } from 'next/cache';
 import { verifyAdminAuth } from '@/lib/security/auth-guard';
 import { checkRateLimit } from '@/lib/security/rate-limit';
@@ -123,6 +124,8 @@ export async function POST(req: NextRequest) {
       entityId: updated?.id || targetSlug,
       details: { oldPrice, newPrice: numericPrice },
     });
+
+    invalidateBasketsCache();
 
     // Revalidate customer-facing pages
     try {

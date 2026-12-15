@@ -147,20 +147,25 @@ export default function BasketItemsEditPage({ params }: PageProps) {
     setMsg(null);
 
     try {
-      const supabase = createClient();
-
       if (basket?.id && !basket.id.startsWith('b-')) {
-        // Delete old items and insert updated set
-        await supabase.from('basket_items').delete().eq('basket_id', basket.id);
-
-        if (items.length > 0) {
-          const insertPayload = items.map((i) => ({
-            basket_id: basket.id,
-            product_id: i.product_id,
-            quantity: i.quantity,
-            unit: i.unit,
-          }));
-          await supabase.from('basket_items').insert(insertPayload);
+        const res = await fetch('/api/admin/baskets/items', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            basketId: basket.id,
+            items: items.map((i, idx) => ({
+              product_id: i.product_id,
+              quantity: Number(i.quantity) || 1,
+              unit: i.unit || 'kg',
+              sort_order: idx + 1,
+              is_fixed: true,
+              is_default: true,
+            })),
+          }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          throw new Error(data.error || 'Failed to save basket contents');
         }
       }
 

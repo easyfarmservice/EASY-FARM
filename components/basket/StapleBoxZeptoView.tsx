@@ -58,7 +58,11 @@ export function StapleBoxZeptoView({ basket, initialItems, allProducts = [] }: S
 
   const parsedInitial = useMemo(() => {
     if (!initialItems || initialItems.length === 0) return [];
-    return initialItems.map((it: any) => {
+    const fixedOnly = initialItems.filter(
+      (it: any) => it.is_fixed !== false && it.is_default !== false && !it.is_optional
+    );
+    const sourceList = fixedOnly.length > 0 ? fixedOnly : initialItems;
+    return sourceList.map((it: any) => {
       const prod = it.product || prodMap.get(it.product_id) || prodMap.get(it.id) || {};
       return {
         id: prod.id || it.product_id || it.id,
@@ -120,15 +124,19 @@ export function StapleBoxZeptoView({ basket, initialItems, allProducts = [] }: S
   const [cutoffPassed, setCutoffPassed] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Restore cart selections on mount if staple box already has customized items
+  // Restore cart selections on mount ONLY if user actively swapped items and item count still matches live admin basket
   useEffect(() => {
     const existingStaple = cartItems.find((ci) => {
       const b = ci.basket || {};
       return b.id === basket.id || b.slug?.includes('staple') || b.id?.endsWith('1');
     });
 
-    if (existingStaple?.customizedItems && existingStaple.customizedItems.length > 0) {
-      const restored = existingStaple.customizedItems.map((it: any) => ({
+    const savedList = existingStaple?.customizedItems;
+    const hasUserSwaps = Boolean(savedList?.some((it: any) => it.isSwapped));
+    const matchesLiveCount = savedList && parsedInitial.length > 0 && savedList.length === parsedInitial.length;
+
+    if (savedList && savedList.length > 0 && hasUserSwaps && matchesLiveCount) {
+      const restored = savedList.map((it: any) => ({
         id: it.productId || it.id,
         name: it.productName || it.name,
         price: Number(it.price || 35),
@@ -141,10 +149,9 @@ export function StapleBoxZeptoView({ basket, initialItems, allProducts = [] }: S
         replacedProductName: it.replacedProductName,
       }));
       setCurrentItems(restored);
-      const used = restored.filter((it: any) => it.isSwapped).length;
-      setSwapsUsed(used);
+      setSwapsUsed(restored.filter((it: any) => it.isSwapped).length);
     }
-  }, [cartItems, basket.id]);
+  }, [cartItems, basket.id, parsedInitial.length]);
 
   // Dynamic delivery dates
   const [deliveryInfo, setDeliveryInfo] = useState({
@@ -179,7 +186,7 @@ export function StapleBoxZeptoView({ basket, initialItems, allProducts = [] }: S
       setErrorMsg(null);
       try {
         const lookupKey = basket.id || basket.slug || '33333333-0000-0000-0000-000000000001';
-        const res = await fetch(`/api/baskets/${encodeURIComponent(lookupKey)}/weekly`);
+        const res = await fetch(`/api/baskets/${encodeURIComponent(lookupKey)}/weekly`, { cache: 'no-store' });
         const data = await res.json();
 
         if (data.success) {
@@ -212,13 +219,16 @@ export function StapleBoxZeptoView({ basket, initialItems, allProducts = [] }: S
             setDefaultItems(defaults);
           }
 
-          // Only overwrite currentItems if cart does NOT already contain customized items!
+          // Preserve user's swapped items ONLY if they swapped items and the basket item count still matches live admin items
           const existingCartStaple = cartItems.find((ci) => {
             const b = ci.basket || {};
             return b.id === basket.id || b.slug?.includes('staple') || b.id?.endsWith('1');
           });
+          const savedCartItems = existingCartStaple?.customizedItems;
+          const hasUserSwaps = Boolean(savedCartItems?.some((it: any) => it.isSwapped));
+          const sameCountAsAdmin = savedCartItems && defaults.length > 0 && savedCartItems.length === defaults.length;
 
-          if (!existingCartStaple?.customizedItems || existingCartStaple.customizedItems.length === 0) {
+          if (!hasUserSwaps || !sameCountAsAdmin) {
             const current: StapleItem[] = (data.currentItems || data.defaultItems || []).map((it: any) => ({
               id: it.productId || it.product_id || it.id,
               name: it.productName || it.name,
@@ -492,7 +502,7 @@ export function StapleBoxZeptoView({ basket, initialItems, allProducts = [] }: S
               Your Weekly Vegetables
             </h2>
             <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              5 essential vegetables, handpicked and packed for you.
+              {currentItems.length} essential vegetables, handpicked and packed for you.
             </p>
           </div>
 

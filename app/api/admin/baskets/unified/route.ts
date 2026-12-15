@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { UnifiedBasketService } from '@/services/unified-basket.service';
+import { invalidateBasketsCache } from '@/services/basket.service';
 import { verifyAdminAuth } from '@/lib/security/auth-guard';
 import { checkRateLimit } from '@/lib/security/rate-limit';
 
@@ -35,7 +37,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const { basketId, price, pricing_mode, packing_cost, target_margin_pct, active, max_swaps, name, description } = body;
+    const { basketId, price, compare_at_price, pricing_mode, packing_cost, target_margin_pct, active, max_swaps, items_count, name, description } = body;
 
     if (!basketId) {
       return NextResponse.json({ error: 'basketId is required' }, { status: 400 });
@@ -43,14 +45,24 @@ export async function POST(req: NextRequest) {
 
     const result = await UnifiedBasketService.updateBasketPricing(basketId, {
       price,
+      compare_at_price,
       pricing_mode,
       packing_cost,
       target_margin_pct,
       active,
       max_swaps,
+      items_count,
       name,
       description,
     });
+
+    invalidateBasketsCache();
+    try {
+      revalidatePath('/');
+      revalidatePath('/baskets');
+      revalidatePath('/baskets/staple-basket');
+      revalidatePath('/baskets/staple-box');
+    } catch {}
 
     return NextResponse.json({ success: true, basket: result.basket });
   } catch (error: any) {

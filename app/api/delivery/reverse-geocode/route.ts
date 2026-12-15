@@ -1,5 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { SERVICEABLE_COMMUNITIES } from '@/lib/constants';
+import {
+  extractGooglePlaceInfo,
+  formatNearText,
+  isBadPlaceLabel,
+  sanitizePlaceName,
+  stripPlusCodesFromParts,
+} from '@/lib/location/sanitize-place';
 
 interface GeoCacheEntry {
   placeName: string;
@@ -67,46 +74,27 @@ export async function POST(req: NextRequest) {
         if (gRes.ok) {
           const gData = await gRes.json();
           if (gData.status === 'OK' && Array.isArray(gData.results) && gData.results.length > 0) {
-            const first = gData.results[0];
-            let gPlace = '';
-            let gLocality = '';
-            let gPin = '';
+            const gInfo = extractGooglePlaceInfo(gData.results);
+            if (!isBadPlaceLabel(gInfo.placeName)) {
+              const fallbackLabel = nearest.distMeters <= 1200 ? nearest.community.name : 'Current Area';
+              placeName = sanitizePlaceName(gInfo.placeName, fallbackLabel);
+              mandal = gInfo.mandal || nearest.community.area || 'Hyderabad';
+              pincode = gInfo.pincode || nearest.community.pincode;
+              fullAddress = gInfo.fullAddress || `${placeName}, ${mandal}`;
 
-            for (const c of first.address_components || []) {
-              if (c.types.includes('postal_code')) gPin = c.long_name;
-              if (
-                c.types.includes('sublocality_level_1') ||
-                c.types.includes('neighborhood') ||
-                c.types.includes('premise') ||
-                c.types.includes('point_of_interest') ||
-                c.types.includes('route')
-              ) {
-                if (!gPlace) gPlace = c.long_name;
-              }
-              if (c.types.includes('sublocality_level_2') || c.types.includes('locality')) {
-                if (!gLocality) gLocality = c.long_name;
-              }
+              const resObj: GeoCacheEntry = {
+                placeName,
+                locality: mandal,
+                mandal,
+                pincode,
+                fullAddress,
+                shortName: gInfo.shortName || `${placeName}, ${mandal}`,
+                nearText: formatNearText(placeName, fallbackLabel),
+                timestamp: Date.now(),
+              };
+              geocodeCache.set(cacheKey, resObj);
+              return NextResponse.json({ success: true, ...resObj });
             }
-
-            const parts = first.formatted_address.split(',').map((p: string) => p.trim());
-            const shortName = parts.slice(0, 3).join(', ');
-            placeName = gPlace || (nearest.isClose ? nearest.community.name : parts[0]);
-            mandal = gLocality || parts[1] || nearest.community.area;
-            pincode = gPin || nearest.community.pincode;
-            fullAddress = first.formatted_address;
-
-            const resObj: GeoCacheEntry = {
-              placeName,
-              locality: mandal,
-              mandal,
-              pincode,
-              fullAddress,
-              shortName,
-              nearText: `Near ${placeName}`,
-              timestamp: Date.now(),
-            };
-            geocodeCache.set(cacheKey, resObj);
-            return NextResponse.json({ success: true, ...resObj });
           }
         }
       } catch (gErr) {
@@ -116,6 +104,7 @@ export async function POST(req: NextRequest) {
 
     // ── 2. High-Resolution OpenStreetMap Geocoding ────────────────────────────
 
+    let nominatimResolved = false;
     try {
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 3500);
@@ -135,56 +124,65 @@ export async function POST(req: NextRequest) {
         if (data && data.address) {
           const addr = data.address;
 
-          // 1. Specific local landmark, building, apartment, or society
-          const specific =
-            addr.house_name ||
-            addr.building ||
-            addr.amenity ||
-            addr.residential ||
+          // 1. Exact local landmark, colony, apartment, society, or neighborhood
+          const rawSpecific =
             addr.neighbourhood ||
             addr.quarter ||
+            addr.residential ||
+            addr.colony ||
             addr.allotments ||
             addr.estate ||
-            addr.colony;
+            addr.building ||
+            addr.house_name ||
+            addr.amenity;
+          const specific = !isBadPlaceLabel(rawSpecific) ? rawSpecific : '';
 
-          // 2. Locality or Suburb
-          const localityPart =
+          // 2. Suburb, village, hamlet, or road
+          const rawLocality =
             addr.suburb ||
             addr.village ||
             addr.hamlet ||
             addr.town ||
-            addr.road;
+            addr.city_district;
+          const localityPart = !isBadPlaceLabel(rawLocality) ? rawLocality : '';
+          const roadPart = !isBadPlaceLabel(addr.road) ? addr.road : '';
+          const cleanDisplayParts = stripPlusCodesFromParts((data.display_name || '').split(',')).filter(
+            (p) => !/^\d{6}$/.test(p) && !/^(telangana|india)$/i.test(p)
+          );
 
-          // 3. Combine specific + locality if both exist and differ
+          // 3. Pick exact current location's nearby place before broader mandal/city
           let resolvedPlace = '';
-          if (specific && localityPart && !specific.toLowerCase().includes(localityPart.toLowerCase())) {
-            resolvedPlace = `${specific}, ${localityPart}`;
-          } else if (specific) {
+          if (specific) {
             resolvedPlace = specific;
-          } else if (nearest.isClose) {
-            // High-precision match within ~250m of a known community or sector
-            resolvedPlace = nearest.community.name;
-          } else if (addr.road) {
-            resolvedPlace = localityPart && localityPart !== addr.road ? `${addr.road}, ${localityPart}` : addr.road;
           } else if (localityPart && !localityPart.toLowerCase().includes('mandal')) {
             resolvedPlace = localityPart;
-          } else {
-            resolvedPlace = data.name || `Near ${nearest.community.name}`;
+          } else if (roadPart) {
+            resolvedPlace = roadPart;
+          } else if (cleanDisplayParts[0]) {
+            resolvedPlace = cleanDisplayParts[0];
+          } else if (addr.city && !isBadPlaceLabel(addr.city)) {
+            resolvedPlace = addr.city;
+          } else if (data.name && !isBadPlaceLabel(data.name)) {
+            resolvedPlace = data.name;
+          }
+
+          if (resolvedPlace && !isBadPlaceLabel(resolvedPlace)) {
+            nominatimResolved = true;
+            placeName = resolvedPlace;
           }
 
           // 4. Broader administrative area (Mandal / District / City)
           const extractedMandal =
-            (nearest.isClose ? nearest.community.area : null) ||
             addr.subdistrict ||
             addr.town ||
             addr.city_district ||
             addr.county ||
             addr.city ||
-            'Ghatkesar mandal';
+            (nearest.distMeters <= 2500 ? nearest.community.area : 'Hyderabad');
 
-          // 5. Postal code - prioritize verified community pin when inside known community
-          let extractedPin = nearest.isClose && nearest.community.pincode ? nearest.community.pincode : '';
-          if (!extractedPin && addr.postcode) {
+          // 5. Postal code
+          let extractedPin = '';
+          if (addr.postcode) {
             const clean = String(addr.postcode).replace(/\D/g, '').slice(0, 6);
             if (clean.length === 6 && clean.startsWith('5')) {
               extractedPin = clean;
@@ -192,46 +190,49 @@ export async function POST(req: NextRequest) {
           }
           if (!extractedPin && data.display_name) {
             const match = data.display_name.match(/\b5\d{5}\b/);
-            if (match) {
-              extractedPin = match[0];
-            }
+            if (match) extractedPin = match[0];
           }
-          if (!extractedPin) {
-            if (nearest.isClose && nearest.community.pincode) {
-              extractedPin = nearest.community.pincode;
-            } else {
-              // Heuristic based on longitude / latitude coordinates across Hyderabad corridor
-              if (longitude < 78.60) extractedPin = '500039'; // Boduppal
-              else if (longitude < 78.625) extractedPin = '500092'; // Peerzadiguda / Medipally
-              else if (longitude < 78.655) extractedPin = '500098'; // Narapally
-              else if (latitude > 17.47) extractedPin = '501401'; // Rampally / Keesara
-              else if (longitude >= 78.67) extractedPin = '501301'; // Ghatkesar
-              else extractedPin = '500088'; // Pocharam / Singapore Township
-            }
+          if (!extractedPin && nearest.isClose && nearest.community.pincode) {
+            extractedPin = nearest.community.pincode;
           }
 
-          placeName = resolvedPlace;
           mandal = extractedMandal;
-          pincode = extractedPin;
-          fullAddress = data.display_name || `${placeName}, ${mandal}, ${pincode}`;
+          pincode = extractedPin || pincode;
+          fullAddress = cleanDisplayParts.join(', ') || data.display_name || `${placeName}, ${mandal}, ${pincode}`;
         }
       }
     } catch (e) {
-      console.warn('Nominatim reverse geocode fallback to nearest known community:', e);
+      console.warn('Nominatim reverse geocode fallback:', e);
     }
 
-    const parts = [placeName, mandal, pincode].filter(Boolean);
+    // ── 3. Secondary Cloud Geocoder Fallback (when Google & Nominatim didn't resolve a place) ──
+    if (!nominatimResolved || isBadPlaceLabel(placeName)) {
+      try {
+        const bdcUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${latitude}&longitude=${longitude}&localityLanguage=en`;
+        const bdcRes = await fetch(bdcUrl, { signal: AbortSignal.timeout(3000) });
+        if (bdcRes.ok) {
+          const bdc = await bdcRes.json();
+          const bdcCandidate = bdc?.locality || bdc?.city || bdc?.principalSubdivision;
+          if (!isBadPlaceLabel(bdcCandidate)) {
+            placeName = bdcCandidate;
+            mandal = bdc?.city || bdc?.principalSubdivision || mandal;
+          }
+        }
+      } catch {
+        // Ignore secondary geocoder error
+      }
+    }
+
+    const fallbackArea = nearest.distMeters <= 1200 ? nearest.community.name : 'Current Area';
+    const safePlace = sanitizePlaceName(placeName, fallbackArea);
+    const parts = [safePlace, mandal, pincode].filter(Boolean);
     const shortName = parts.join(', ');
 
-    // Format "Near [Exact Location]"
-    let cleanNearby = placeName.replace(/^Near\s+/i, '').trim();
-    if (!cleanNearby || cleanNearby === 'Pinned Location') {
-      cleanNearby = nearest.community.name;
-    }
-    const nearText = `Near ${cleanNearby}`;
+    // Format "Near [Exact Location]" (never Plus Codes)
+    const nearText = formatNearText(safePlace, fallbackArea);
 
     const result: GeoCacheEntry = {
-      placeName,
+      placeName: safePlace,
       locality: mandal,
       mandal,
       pincode,

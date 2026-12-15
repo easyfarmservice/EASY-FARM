@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { AdminLayout } from '@/components/admin/AdminLayout';
 import { BarChart3, Search, RefreshCw, TrendingUp, TrendingDown, Save, Check, ChevronDown } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
-import { PricingService } from '@/services/pricing.service';
+import { StapleBasketItemsEditor } from '@/components/admin/StapleBasketItemsEditor';
 
 interface BasketPriceRow {
   id: string;
@@ -47,8 +47,22 @@ export default function AdminPricingPage() {
       if (bErr) console.error('Error fetching baskets in admin pricing:', bErr);
 
       if (bData && bData.length > 0) {
+        const coreBaskets = bData.filter((b: any) => {
+          const n = (b.name || '').toLowerCase();
+          const s = (b.slug || '').toLowerCase();
+          return (
+            !b.id.endsWith('2') &&
+            !b.id.endsWith('3') &&
+            !n.includes('green') &&
+            !n.includes('premium') &&
+            !n.includes('special') &&
+            !s.includes('green') &&
+            !s.includes('premium') &&
+            !s.includes('special')
+          );
+        });
         setBaskets(
-          bData.map((b: any) => ({
+          coreBaskets.map((b: any) => ({
             id: b.id,
             name: b.name,
             slug: b.slug,
@@ -60,11 +74,10 @@ export default function AdminPricingPage() {
           }))
         );
       } else {
-        // Fallback demo matching real Supabase UUIDs
+        // Fallback matching real Supabase UUIDs (only Staple Box & Custom Box)
         setBaskets([
           { id: '33333333-0000-0000-0000-000000000001', name: 'Staple Box', slug: 'staple-box', currentPrice: 250, compareAtPrice: 299, newPrice: '250', newCompareAt: '299', dirty: false },
-          { id: '33333333-0000-0000-0000-000000000002', name: 'Green Box', slug: 'green-box', currentPrice: 350, compareAtPrice: 420, newPrice: '350', newCompareAt: '420', dirty: false },
-          { id: '33333333-0000-0000-0000-000000000003', name: 'Premium Box', slug: 'premium-box', currentPrice: 500, compareAtPrice: 600, newPrice: '500', newCompareAt: '600', dirty: false },
+          { id: '33333333-0000-0000-0000-000000000004', name: 'Custom Basket', slug: 'custom-basket', currentPrice: 0, compareAtPrice: 0, newPrice: '0', newCompareAt: '0', dirty: false },
         ]);
       }
 
@@ -233,6 +246,12 @@ export default function AdminPricingPage() {
                 </table>
               </div>
             </div>
+
+            {/* STAPLE BOX ITEMS & PRICING EDITOR */}
+            <StapleBasketItemsEditor
+              basketId="33333333-0000-0000-0000-000000000001"
+              onSaved={fetchData}
+            />
 
             {/* PRICE HISTORY LOG */}
             <div className="bg-white border border-slate-200 rounded-3xl shadow-sm overflow-hidden">

@@ -113,6 +113,7 @@ export default function CartPage() {
       try {
         const res = await fetch('/api/checkout/calculate', {
           method: 'POST',
+          cache: 'no-store',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             items: items.map((i) => ({
@@ -126,9 +127,18 @@ export default function CartPage() {
           }),
         });
         const data = await res.json();
-        if (data.valid) {
-          setDeliveryFee(data.deliveryFee ?? 0);
+        if (typeof data.deliveryFee === 'number') {
+          setDeliveryFee(data.deliveryFee);
           setIsFreeDelivery(Boolean(data.isFreeDelivery));
+        } else {
+          const settingsRes = await fetch('/api/checkout/calculate', { cache: 'no-store' });
+          const settingsData = await settingsRes.json();
+          if (typeof settingsData.deliveryFee === 'number') {
+            setDeliveryFee(settingsData.deliveryFee);
+            setIsFreeDelivery(Boolean(settingsData.isDeliveryFree));
+          }
+        }
+        if (data.valid) {
           if (typeof data.subtotal === 'number') {
             setServerSubtotal(data.subtotal);
           }
@@ -433,7 +443,7 @@ export default function CartPage() {
                     <span className="text-slate-600 block">Ghatkesar &amp; Pocharam, Hyderabad (Active)</span>
                     <span className="text-[10px] text-emerald-700 font-bold block flex items-center gap-1">
                       <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                      100% Free Doorstep Delivery
+                      {isFreeDelivery ? '100% Free Doorstep Delivery' : `Doorstep Delivery Fee: ₹${deliveryFee}`}
                     </span>
                   </div>
                 </div>

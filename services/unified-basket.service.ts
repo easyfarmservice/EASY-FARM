@@ -13,13 +13,13 @@ import {
   calculateMarketPriceForQuantity,
 } from '@/lib/pricing-calculator';
 
-// Standard 4 basket configurations for Easy Farm
+// Core 2 active basket configurations for Easy Farm: Staple Box & Custom Box
 export const EASY_FARM_BASKETS = [
   {
     id: '33333333-0000-0000-0000-000000000001',
-    name: 'Staple Basket',
+    name: 'Staple Box',
     slug: 'staple-basket',
-    description: 'Everyday essential vegetables for small households. 5 seasonal items with up to 3 custom swaps.',
+    description: 'Everyday essential vegetables for small households. Customizable seasonal staples.',
     price: 250,
     cost_price: 185,
     packing_cost: 25,
@@ -32,42 +32,10 @@ export const EASY_FARM_BASKETS = [
     active: true,
   },
   {
-    id: '33333333-0000-0000-0000-000000000002',
-    name: 'Green Basket',
-    slug: 'green-basket',
-    description: 'More greens, exotics & seasonal vegetables. 5 nutrient-rich items with up to 3 custom swaps.',
-    price: 350,
-    cost_price: 260,
-    packing_cost: 25,
-    target_margin_pct: 25,
-    pricing_mode: 'manual' as const,
-    is_customizable: true,
-    max_swaps: 3,
-    items_count: 5,
-    sort_order: 2,
-    active: false,
-  },
-  {
-    id: '33333333-0000-0000-0000-000000000003',
-    name: 'Special Basket',
-    slug: 'special-basket',
-    description: 'Abundant gourmet selection for joint families with premium exotics. 5 items with 3 swaps.',
-    price: 500,
-    cost_price: 375,
-    packing_cost: 30,
-    target_margin_pct: 25,
-    pricing_mode: 'manual' as const,
-    is_customizable: true,
-    max_swaps: 3,
-    items_count: 5,
-    sort_order: 3,
-    active: false,
-  },
-  {
     id: '33333333-0000-0000-0000-000000000004',
-    name: 'Custom Basket',
+    name: 'Custom Box',
     slug: 'custom-basket',
-    description: 'Build your own basket from scratch. No 3-item limit, pick whatever you like from harvest.',
+    description: 'Build your own basket from scratch. Pick whatever you like from our harvest catalogue.',
     price: 0,
     cost_price: 0,
     packing_cost: 25,
@@ -76,7 +44,7 @@ export const EASY_FARM_BASKETS = [
     is_customizable: true,
     max_swaps: 99,
     items_count: 4,
-    sort_order: 4,
+    sort_order: 2,
     active: true,
   },
 ];
@@ -252,17 +220,28 @@ export class UnifiedBasketService {
     }
 
     for (const b of dbBaskets) {
+      const lowerName = (b.name || '').toLowerCase();
+      const lowerSlug = (b.slug || '').toLowerCase();
+      const isLegacyExtraBox =
+        b.id.endsWith('2') ||
+        b.id.endsWith('3') ||
+        lowerName.includes('green') ||
+        lowerName.includes('premium') ||
+        lowerName.includes('special') ||
+        lowerSlug.includes('green') ||
+        lowerSlug.includes('premium') ||
+        lowerSlug.includes('special');
+      if (isLegacyExtraBox) continue;
+
       let matchedKey = b.id;
       if (b.name === 'Staple Box' || b.slug === 'staple-box') matchedKey = '33333333-0000-0000-0000-000000000001';
-      else if (b.name === 'Green Box' || b.slug === 'green-box') matchedKey = '33333333-0000-0000-0000-000000000002';
-      else if (b.name === 'Premium Box' || b.slug === 'premium-box') matchedKey = '33333333-0000-0000-0000-000000000003';
 
       const existing = basketMap.get(matchedKey) || basketMap.get(b.id);
       basketMap.set(matchedKey, {
         ...(existing || {}),
         ...b,
         id: matchedKey,
-        name: b.name.includes('Basket') ? b.name : b.name.replace('Box', 'Basket'),
+        name: b.name || existing?.name || 'Basket',
         cost_price: Number(b.cost_price || existing?.cost_price || 140),
         packing_cost: Number(b.packing_cost ?? existing?.packing_cost ?? 20),
         target_margin_pct: Number(b.target_margin_pct ?? 25),
@@ -288,9 +267,9 @@ export class UnifiedBasketService {
       }
 
       // Centralized price calculation: apply central product price & market price to basket-specific quantities
-      items = items.map((bi: any, idx: number) => {
+      items = items.map((bi: any) => {
         const prod = (bi.product as Product) || productsMap.get(bi.product_id) || products[0];
-        const isFixed = isCustom ? idx < 5 : (bi.is_fixed !== false && bi.is_default !== false && idx < 5);
+        const isFixed = isCustom ? true : (bi.is_fixed !== false && bi.is_default !== false && !bi.is_optional);
         const itemPrice = calculateItemPriceForQuantity(
           prod?.price || 35,
           prod?.unit || 'kg',
@@ -316,9 +295,9 @@ export class UnifiedBasketService {
       });
       basket.items = items;
 
-      // Calculate Sum of 5 Fixed Items for the daily basket price & compare price
+      // Calculate Sum of Fixed Items for the daily basket price & compare price
       const fixedItems = items.filter((it: any) => it.is_fixed !== false && it.is_default !== false);
-      const activeFixedItems = fixedItems.length > 0 ? fixedItems.slice(0, 5) : items.slice(0, 5);
+      const activeFixedItems = fixedItems.length > 0 ? fixedItems : items;
 
       const calculatedDailyPrice = activeFixedItems.reduce(
         (sum: number, it: any) => sum + (Number(it.item_price) || 35),
@@ -592,9 +571,9 @@ export class UnifiedBasketService {
       is_default?: boolean;
     }>
   ): Promise<{ success: boolean; count: number; calculatedDailyPrice: number; calculatedComparePrice: number }> {
-    // 1. Calculate sum of 5 fixed items
+    // 1. Calculate sum of fixed items
     const fixedItems = items.filter((it) => it.is_fixed !== false);
-    const activeFixed = fixedItems.length > 0 ? fixedItems.slice(0, 5) : items.slice(0, 5);
+    const activeFixed = fixedItems.length > 0 ? fixedItems : items;
     const calculatedDailyPrice = activeFixed.reduce((sum, it) => sum + (Number(it.item_price) || 0), 0);
     const calculatedComparePrice = activeFixed.reduce((sum, it) => sum + (Number(it.compare_at_price) || 0), 0);
 
@@ -607,20 +586,24 @@ export class UnifiedBasketService {
 
     try {
       const supabase = createAdminClient();
-      // Update basket selling price and compare price in DB
+      // Update basket selling price, compare price, and items_count in DB
       await supabase
         .from('baskets')
         .update({
           price: calculatedDailyPrice,
           compare_at_price: calculatedComparePrice,
+          items_count: activeFixed.length,
           updated_at: new Date().toISOString(),
         })
         .eq('id', basketId);
 
-      // Remove previous items for this basket if in database
-      await supabase.from('basket_items').delete().eq('basket_id', basketId);
+      // Remove previous items for this basket in database
+      const { error: delError } = await supabase.from('basket_items').delete().eq('basket_id', basketId);
+      if (delError) {
+        throw new Error(`Failed clearing previous basket items: ${delError.message}`);
+      }
 
-      // Insert new items
+      // Insert new items using existing Supabase schema columns
       const insertRows = items.map((it, idx) => ({
         basket_id: basketId,
         product_id: it.product_id,
@@ -630,12 +613,12 @@ export class UnifiedBasketService {
         market_price_ref: Number(it.compare_at_price || it.market_price_ref || 0),
         sort_order: it.sort_order ?? idx + 1,
         is_default: it.is_fixed !== false,
+        is_optional: it.is_fixed === false,
       }));
 
       const { data, error } = await supabase.from('basket_items').insert(insertRows).select();
-
       if (error) {
-        console.warn('[UnifiedBasketService] Supabase basket_items insert fallback:', error.message);
+        throw new Error(`Failed inserting basket items: ${error.message}`);
       }
 
       return {
@@ -1050,9 +1033,9 @@ export class UnifiedBasketService {
     const productsMap = new Map(allProducts.map((p) => [p.id, p]));
     const isCustomBasket = currentBasketObj.id.endsWith('4') || currentBasketObj.slug.includes('custom');
 
-    // The 5 fixed default items
-    const fixedItems = basketItems.filter((it: any) => it.is_fixed !== false && it.is_default !== false);
-    const activeFixedList = fixedItems.length > 0 ? fixedItems.slice(0, 5) : basketItems.slice(0, 5);
+    // All fixed default items configured by Admin
+    const fixedItems = basketItems.filter((it: any) => it.is_fixed !== false && it.is_default !== false && !it.is_optional);
+    const activeFixedList = fixedItems.length > 0 ? fixedItems : basketItems;
 
     const defaultItems = activeFixedList.map((it: any) => {
       const prod = (it.product as Product) || productsMap.get(it.product_id);

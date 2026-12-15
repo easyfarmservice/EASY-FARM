@@ -5,6 +5,11 @@ import { MapPin, Navigation, AlertTriangle, CheckCircle2, Search, Compass, Refre
 import Link from 'next/link';
 import { EasyFarmLoader } from '@/components/ui/EasyFarmLoader';
 import { SERVICEABLE_COMMUNITIES } from '@/lib/constants';
+import {
+  extractGooglePlaceInfo,
+  isBadPlaceLabel,
+  sanitizePlaceName,
+} from '@/lib/location/sanitize-place';
 
 export interface LocationValidationResult {
   lat: number;
@@ -77,14 +82,14 @@ export function DeliveryMapPicker({
     lat: initialLat,
     lng: initialLng,
     isServiceable: true,
-    zoneName: 'Ghatkesar & Pocharam',
-    areaName: 'Singapore Township & Pocharam Corridor',
+    zoneName: '',
+    areaName: '',
     deliveryDay: 'Sunday',
     deliveryPromise: 'Sunday by 6 PM',
     deliveryFee: 0,
     minimumOrder: 250,
-    placeName: 'Singapore Township',
-    locality: 'Ghatkesar mandal',
+    placeName: 'Pinned Location',
+    locality: '',
     pincode: '500088',
   });
 
@@ -100,9 +105,9 @@ export function DeliveryMapPicker({
   const [showSuggestions, setShowSuggestions] = useState(false);
 
   // Reverse geocoded address label
-  const [resolvedAddress, setResolvedAddress] = useState<string>('Ghatkesar & Pocharam, Hyderabad (Active)');
-  const [detectedPlaceName, setDetectedPlaceName] = useState<string>('Ghatkesar & Pocharam, Hyderabad (Active)');
-  const [detectedMandal, setDetectedMandal] = useState<string>('Ghatkesar & Pocharam, Hyderabad (Active)');
+  const [resolvedAddress, setResolvedAddress] = useState<string>('Pin your location on the map');
+  const [detectedPlaceName, setDetectedPlaceName] = useState<string>('Pinned Location');
+  const [detectedMandal, setDetectedMandal] = useState<string>('');
   const [detectedPincode, setDetectedPincode] = useState<string>('500088');
 
   // Highlighted delivery zone polygon refs & state
@@ -201,8 +206,8 @@ export function DeliveryMapPicker({
           else if (lng >= 78.67) resolvedPin = '501301';
           else resolvedPin = '500088';
         }
-        const resolvedLocality = geoInfo?.mandal || data.area_name || 'Ghatkesar mandal';
-        const resolvedPlace = geoInfo?.placeName || 'Singapore Township, Pocharam';
+        const resolvedLocality = sanitizePlaceName(geoInfo?.mandal || data.area_name, '');
+        const resolvedPlace = sanitizePlaceName(geoInfo?.placeName, 'Pinned Location');
 
         const result: LocationValidationResult = {
           lat,
@@ -250,41 +255,24 @@ export function DeliveryMapPicker({
     if (typeof window !== 'undefined' && (window as any).google?.maps?.Geocoder) {
       try {
         const geocoder = new (window as any).google.maps.Geocoder();
-        const googleResult = await new Promise<any>((resolve) => {
+        const googleResults = await new Promise<any[] | null>((resolve) => {
           geocoder.geocode({ location: { lat, lng } }, (results: any, status: any) => {
-            if (status === 'OK' && results && results[0]) {
-              resolve(results[0]);
+            if (status === 'OK' && Array.isArray(results) && results.length > 0) {
+              resolve(results);
             } else {
               resolve(null);
             }
           });
         });
 
-        if (googleResult) {
-          let placeName = '';
-          let mandal = '';
-          let pincode = '';
-
-          for (const comp of googleResult.address_components || []) {
-            if (comp.types.includes('postal_code')) pincode = comp.long_name;
-            if (
-              comp.types.includes('sublocality_level_1') ||
-              comp.types.includes('neighborhood') ||
-              comp.types.includes('premise') ||
-              comp.types.includes('point_of_interest')
-            ) {
-              if (!placeName) placeName = comp.long_name;
-            }
-            if (comp.types.includes('sublocality_level_2') || comp.types.includes('locality')) {
-              if (!mandal) mandal = comp.long_name;
-            }
-          }
-
-          const shortName = googleResult.formatted_address?.split(',').slice(0, 3).join(', ') || googleResult.formatted_address;
-          const fullAddress = googleResult.formatted_address;
-          if (!placeName) placeName = shortName.split(',')[0];
-          if (!mandal) mandal = 'Ghatkesar mandal';
-          if (!pincode) pincode = '500088';
+        if (googleResults && googleResults.length > 0) {
+          const gInfo = extractGooglePlaceInfo(googleResults);
+          if (!isBadPlaceLabel(gInfo.placeName)) {
+            const placeName = gInfo.placeName;
+            const mandal = gInfo.mandal || 'Hyderabad';
+            const pincode = gInfo.pincode || '500088';
+            const shortName = gInfo.shortName || `${placeName}, ${mandal}`;
+            const fullAddress = gInfo.fullAddress || shortName;
 
           setResolvedAddress(shortName);
           setDetectedPlaceName(placeName);
@@ -315,13 +303,14 @@ export function DeliveryMapPicker({
             } catch {}
           }
 
-          return {
-            shortName,
-            placeName,
-            mandal,
-            pincode,
-            fullAddress,
-          };
+            return {
+              shortName,
+              placeName,
+              mandal,
+              pincode,
+              fullAddress,
+            };
+          }
         }
       } catch (googleErr) {
         console.warn('Google client reverse geocoding note:', googleErr);
@@ -337,8 +326,8 @@ export function DeliveryMapPicker({
       });
       const data = await res.json();
       if (data && data.success) {
-        const placeName = data.placeName || 'Singapore Township, Pocharam';
-        const mandal = data.mandal || data.locality || 'Ghatkesar mandal';
+        const placeName = data.placeName || 'Pinned Location';
+        const mandal = data.mandal || data.locality || '';
         const pincode = data.pincode || '500088';
         const shortName = data.shortName || `${placeName}, ${mandal}, ${pincode}`;
         const fullAddress = data.fullAddress || shortName;
@@ -1128,7 +1117,7 @@ export function DeliveryMapPicker({
             <Search className="w-4 h-4 text-slate-400 absolute left-3 pointer-events-none" />
             <input
               type="text"
-              placeholder="Search apartment, society, or area (e.g. Singapore Township, Ghatkesar)..."
+              placeholder="Search apartment, society, colony, or area..."
               value={searchQuery}
               onChange={handleSearchChange}
               onFocus={() => {
@@ -1188,35 +1177,6 @@ export function DeliveryMapPicker({
           <span className="text-[11px] text-slate-400">
             📍 Drag the pin to place it on your exact tower/door
           </span>
-        </div>
-
-        {/* QUICK SELECT POPULAR COMMUNITIES & LOCALITIES */}
-        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1 text-xs">
-          <span className="text-[11px] font-bold text-slate-500 whitespace-nowrap shrink-0">📍 Quick Pick:</span>
-          {[
-            { name: 'Rajeev Gruha Kalpa', pincode: '501301', mandal: 'Ghatkesar mandal', lat: 17.4296638, lng: 78.6696088 },
-            { name: 'Singapore Township', pincode: '500088', mandal: 'Ghatkesar mandal', lat: 17.4475, lng: 78.6534 },
-            { name: 'Emerald Heights', pincode: '500088', mandal: 'Ghatkesar mandal', lat: 17.4520, lng: 78.6650 },
-            { name: 'Modi Emerald Park', pincode: '501301', mandal: 'Ghatkesar mandal', lat: 17.4410, lng: 78.6750 },
-            { name: 'Sanskruti Township', pincode: '500088', mandal: 'Ghatkesar mandal', lat: 17.4468, lng: 78.6540 },
-          ].map((c) => (
-            <button
-              key={c.name}
-              type="button"
-              onClick={() =>
-                updatePosition(c.lat, c.lng, true, {
-                  placeName: c.name,
-                  mandal: c.mandal,
-                  pincode: c.pincode,
-                  label: `${c.name}, ${c.mandal}, ${c.pincode}`,
-                })
-              }
-              className="px-2.5 py-1 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-200 text-[11px] font-bold whitespace-nowrap transition flex items-center gap-1 shadow-2xs shrink-0 cursor-pointer"
-            >
-              <span>{c.name}</span>
-              <span className="text-[10px] text-emerald-700 font-semibold">({c.pincode})</span>
-            </button>
-          ))}
         </div>
       </div>
 
@@ -1415,7 +1375,7 @@ export function DeliveryMapPicker({
                     : 'bg-amber-100 text-amber-900 border border-amber-200'
                 }`}
               >
-                {validation.isServiceable ? 'Serviceable' : 'Outside Zone'}
+                {validation.isServiceable ? 'Serviceable' : 'Not Serviceable'}
               </span>
             </div>
 
@@ -1439,47 +1399,35 @@ export function DeliveryMapPicker({
         )}
       </div>
 
-      {/* DETECTED ADDRESS & SERVICEABILITY FEEDBACK BANNER */}
+      {/* DETECTED ADDRESS & SERVICEABILITY STATUS (SERVICEABLE OR NOT SERVICEABLE) */}
       {validation.isServiceable ? (
         <div className="p-4 rounded-2xl bg-emerald-50/90 border-2 border-emerald-300 flex items-start gap-3 transition shadow-xs">
           <div className="w-9 h-9 rounded-full bg-emerald-700 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-sm">
             <CheckCircle2 className="w-5 h-5 stroke-[2.5]" />
           </div>
-          <div className="space-y-2 flex-1 min-w-0">
+          <div className="space-y-1.5 flex-1 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-black uppercase text-emerald-950 tracking-wider">
-                  Serviceable Delivery Location
-                </span>
-                <span className="text-[10px] bg-emerald-200 text-emerald-950 font-bold px-2 py-0.5 rounded">
-                  {validation.deliveryDay || 'Sunday'} Delivery
-                </span>
-              </div>
-              <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-800 text-white text-xs font-black shadow-xs">
-                <span className="text-emerald-300 font-medium">PIN</span>
-                <span>{validation.pincode || detectedPincode || '501301'}</span>
-              </div>
+              <span className="text-xs font-black uppercase text-emerald-950 tracking-wider">
+                Serviceable
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-emerald-800 text-white text-xs font-black shadow-xs">
+                PIN {validation.pincode || detectedPincode || '500088'}
+              </span>
             </div>
 
-            {/* Prominent Place Name and Mandal Area Card */}
             <div className="bg-white/95 rounded-xl border border-emerald-200 p-2.5 space-y-1">
               <div className="flex items-center gap-2">
                 <MapPin className="w-4 h-4 text-emerald-700 shrink-0" />
                 <span className="text-sm font-black text-slate-900 truncate">
-                  {validation.placeName || detectedPlaceName || 'Ghatkesar & Pocharam, Hyderabad (Active)'}
-                </span>
-                <span className="text-xs font-semibold text-emerald-800 truncate">
-                  • {validation.locality || detectedMandal || 'Ghatkesar & Pocharam, Hyderabad (Active)'}
+                  {validation.placeName || detectedPlaceName || 'Pinned Location'}
                 </span>
               </div>
-              <p className="text-xs text-slate-600 pl-6 leading-relaxed">
-                {resolvedAddress}
-              </p>
+              {resolvedAddress && resolvedAddress !== 'Pin your location on the map' && (
+                <p className="text-xs text-slate-600 pl-6 leading-relaxed">
+                  {resolvedAddress}
+                </p>
+              )}
             </div>
-
-            <p className="text-[11px] text-emerald-800 font-medium">
-              Delivery Zone: <strong>{validation.zoneName || 'Ghatkesar & Pocharam, Hyderabad (Active)'}</strong> • {validation.deliveryPromise || 'Delivered by 6 PM Sunday'}
-            </p>
           </div>
         </div>
       ) : (
@@ -1489,70 +1437,37 @@ export function DeliveryMapPicker({
               <div className="w-9 h-9 rounded-full bg-amber-500 text-white flex items-center justify-center shrink-0 mt-0.5 shadow-xs">
                 <AlertTriangle className="w-5 h-5 stroke-[2.5]" />
               </div>
-              <div className="space-y-2 flex-1 min-w-0">
+              <div className="space-y-1.5 flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-black uppercase text-amber-950 tracking-wider">
-                    Current Location Not Serviceable
+                    Not Serviceable
                   </span>
                   <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-amber-200 text-amber-950 text-xs font-black">
                     PIN {validation.pincode || detectedPincode || '500088'}
                   </span>
                 </div>
 
-                {/* Detected Place Details */}
                 <div className="bg-white/90 rounded-xl border border-amber-200 p-2.5 space-y-1">
                   <div className="flex items-center gap-2">
                     <MapPin className="w-4 h-4 text-amber-700 shrink-0" />
                     <span className="text-sm font-black text-slate-900 truncate">
                       {validation.placeName || detectedPlaceName || 'Pinned Location'}
                     </span>
-                    <span className="text-xs font-semibold text-amber-800 truncate">
-                      • {validation.locality || detectedMandal || 'Outside Zone'}
-                    </span>
                   </div>
-                  <p className="text-xs text-slate-600 pl-6 leading-relaxed">
-                    {resolvedAddress}
-                  </p>
+                  {resolvedAddress && resolvedAddress !== 'Pin your location on the map' && (
+                    <p className="text-xs text-slate-600 pl-6 leading-relaxed">
+                      {resolvedAddress}
+                    </p>
+                  )}
                 </div>
 
                 <p className="text-xs text-slate-800 font-medium leading-relaxed">
-                  Your current location is outside our active delivery corridor. <strong>Drag or tap the pin onto the green serviceable area on the map</strong>, or select a nearby serviceable location below to enter your address and proceed to payment:
+                  Move the pin inside the green area on the map or join the waitlist.
                 </p>
               </div>
             </div>
 
             <div className="flex flex-col sm:flex-row gap-2 shrink-0 w-full sm:w-auto">
-              <button
-                type="button"
-                onClick={() => {
-                  const serviceableHubs = [
-                    { name: 'Singapore Township', pincode: '500088', mandal: 'Ghatkesar mandal', lat: 17.4475, lng: 78.6534 },
-                    { name: 'Rajeev Gruha Kalpa', pincode: '501301', mandal: 'Ghatkesar mandal', lat: 17.4296638, lng: 78.6696088 },
-                    { name: 'Emerald Heights', pincode: '500088', mandal: 'Ghatkesar mandal', lat: 17.4520, lng: 78.6650 },
-                    { name: 'Modi Emerald Park', pincode: '501301', mandal: 'Ghatkesar mandal', lat: 17.4410, lng: 78.6750 },
-                    { name: 'Sanskruti Township', pincode: '500088', mandal: 'Ghatkesar mandal', lat: 17.4468, lng: 78.6540 },
-                  ];
-                  let nearest = serviceableHubs[0];
-                  let minDist = Infinity;
-                  for (const h of serviceableHubs) {
-                    const d = Math.hypot(h.lat - coords.lat, h.lng - coords.lng);
-                    if (d < minDist) {
-                      minDist = d;
-                      nearest = h;
-                    }
-                  }
-                  updatePosition(nearest.lat, nearest.lng, true, {
-                    placeName: nearest.name,
-                    mandal: nearest.mandal,
-                    pincode: nearest.pincode,
-                    label: `${nearest.name}, ${nearest.mandal}, ${nearest.pincode}`,
-                  });
-                }}
-                className="px-4 py-2.5 bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl text-xs font-extrabold transition shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Compass className="w-4 h-4" />
-                📍 Pin to Nearest Serviceable Location
-              </button>
               <Link
                 href={`/waitlist?lat=${coords.lat}&lng=${coords.lng}&locality=${encodeURIComponent(
                   resolvedAddress.split(',')[0]
@@ -1563,37 +1478,6 @@ export function DeliveryMapPicker({
                 Join Waitlist
               </Link>
             </div>
-          </div>
-
-          {/* Nearby Serviceable Locations Quick-Pin Row */}
-          <div className="pt-2 border-t border-amber-200/80 flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-extrabold text-amber-950 mr-1">
-              Pin Nearby Serviceable Area:
-            </span>
-            {[
-              { name: 'Singapore Township', pincode: '500088', mandal: 'Ghatkesar mandal', lat: 17.4475, lng: 78.6534 },
-              { name: 'Rajeev Gruha Kalpa', pincode: '501301', mandal: 'Ghatkesar mandal', lat: 17.4296638, lng: 78.6696088 },
-              { name: 'Emerald Heights', pincode: '500088', mandal: 'Ghatkesar mandal', lat: 17.4520, lng: 78.6650 },
-              { name: 'Modi Emerald Park', pincode: '501301', mandal: 'Ghatkesar mandal', lat: 17.4410, lng: 78.6750 },
-              { name: 'Sanskruti Township', pincode: '500088', mandal: 'Ghatkesar mandal', lat: 17.4468, lng: 78.6540 },
-            ].map((c) => (
-              <button
-                key={c.name}
-                type="button"
-                onClick={() =>
-                  updatePosition(c.lat, c.lng, true, {
-                    placeName: c.name,
-                    mandal: c.mandal,
-                    pincode: c.pincode,
-                    label: `${c.name}, ${c.mandal}, ${c.pincode}`,
-                  })
-                }
-                className="px-2.5 py-1 rounded-lg bg-white hover:bg-emerald-50 text-emerald-900 border border-emerald-300 text-[11px] font-bold transition flex items-center gap-1 shadow-2xs cursor-pointer"
-              >
-                <span>📍 {c.name}</span>
-                <span className="text-[10px] text-emerald-700">({c.pincode})</span>
-              </button>
-            ))}
           </div>
         </div>
       )}

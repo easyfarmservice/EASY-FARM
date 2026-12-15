@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { revalidatePath } from 'next/cache';
 import { UnifiedBasketService } from '@/services/unified-basket.service';
+import { invalidateBasketsCache } from '@/services/basket.service';
 import { verifyAdminAuth } from '@/lib/security/auth-guard';
 import { checkRateLimit } from '@/lib/security/rate-limit';
 
@@ -24,7 +26,20 @@ export async function POST(req: NextRequest) {
 
     const result = await UnifiedBasketService.updateBasketItems(basketId, items);
 
-    return NextResponse.json({ success: true, count: result.count });
+    invalidateBasketsCache();
+    try {
+      revalidatePath('/');
+      revalidatePath('/baskets');
+      revalidatePath('/baskets/staple-basket');
+      revalidatePath('/baskets/staple-box');
+    } catch {}
+
+    return NextResponse.json({
+      success: true,
+      count: result.count,
+      calculatedDailyPrice: result.calculatedDailyPrice,
+      calculatedComparePrice: result.calculatedComparePrice,
+    });
   } catch (error: any) {
     console.error('[API/admin/baskets/items] POST Error:', error);
     return NextResponse.json(

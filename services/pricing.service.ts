@@ -183,6 +183,7 @@ export class PricingService {
       }
 
       if (dbBasket.active === false) {
+        const isFreeDel = settings.isDeliveryFree || settings.baseDeliveryFee === 0;
         return {
           valid: false,
           message: `Basket "${dbBasket.name}" is currently inactive or unpublished. Orders cannot be placed.`,
@@ -190,9 +191,9 @@ export class PricingService {
           subtotal: 0,
           savingsFromCompareAt: 0,
           couponDiscount: 0,
-          deliveryFee: settings.baseDeliveryFee,
+          deliveryFee: isFreeDel ? 0 : settings.baseDeliveryFee,
           freeDeliveryThreshold: settings.freeDeliveryThreshold,
-          isFreeDelivery: false,
+          isFreeDelivery: isFreeDel,
           totalPayable: 0,
         };
       }
@@ -202,6 +203,7 @@ export class PricingService {
       const authoritativeBasketPrice = Number(dbBasket.price || 185);
 
       if (isCustomBox && Array.isArray(item.customizedItems) && item.customizedItems.length < 4) {
+        const isFreeDel = settings.isDeliveryFree || settings.baseDeliveryFee === 0;
         return {
           valid: false,
           message: `Minimum 4 items are required in Custom Box (currently ${item.customizedItems.length} selected).`,
@@ -209,9 +211,9 @@ export class PricingService {
           subtotal: 0,
           savingsFromCompareAt: 0,
           couponDiscount: 0,
-          deliveryFee: settings.baseDeliveryFee,
+          deliveryFee: isFreeDel ? 0 : settings.baseDeliveryFee,
           freeDeliveryThreshold: settings.freeDeliveryThreshold,
-          isFreeDelivery: false,
+          isFreeDelivery: isFreeDel,
           totalPayable: 0,
         };
       }
@@ -335,18 +337,12 @@ export class PricingService {
     }
 
     const cleanCouponCode = couponCode?.trim()?.toUpperCase();
-    const isOneRupeeTestCoupon =
-      cleanCouponCode === 'TEST1' ||
-      cleanCouponCode === 'EASY1' ||
-      cleanCouponCode === 'RUPEE1' ||
-      cleanCouponCode === 'ONE';
 
-    // 2. Validate Coupon Server-side
+    // 2. Validate Coupon Server-side (Admin Supabase `coupons` table is the ONLY source of truth)
     let couponDiscount = 0;
     let validatedCouponCode: string | undefined = undefined;
 
     if (cleanCouponCode) {
-      // 2a. Check live DB Coupons first (authoritative admin configuration)
       const { data: dbCoupon } = await supabase
         .from('coupons')
         .select('*')
@@ -358,6 +354,14 @@ export class PricingService {
         let isEligible = true;
 
         if (subtotal < Number(dbCoupon.min_order_value || 0)) {
+          isEligible = false;
+        }
+
+        if (isEligible && dbCoupon.expiry_date && new Date(dbCoupon.expiry_date) < new Date()) {
+          isEligible = false;
+        }
+
+        if (isEligible && dbCoupon.usage_limit && dbCoupon.used_count >= dbCoupon.usage_limit) {
           isEligible = false;
         }
 
@@ -385,37 +389,6 @@ export class PricingService {
           }
           couponDiscount = Math.min(couponDiscount, subtotal);
           validatedCouponCode = dbCoupon.code;
-        }
-      } else if (isOneRupeeTestCoupon) {
-        // 2b. Built-in ₹1 live testing coupons (bypasses delivery fee, forces total to ₹1)
-        couponDiscount = Math.max(0, subtotal - 1);
-        validatedCouponCode = cleanCouponCode;
-        return {
-          valid: true,
-          itemsBreakdown,
-          subtotal,
-          savingsFromCompareAt,
-          couponCode: validatedCouponCode,
-          couponDiscount,
-          deliveryFee: 0,
-          freeDeliveryThreshold: settings.freeDeliveryThreshold,
-          isFreeDelivery: true,
-          totalPayable: 1,
-        };
-      } else {
-        // 2c. Built-in launch coupons fallback
-        const hardcodedCoupons: Record<string, { value: number; type: 'flat' | 'percent'; minOrder: number }> = {
-          EASY50: { value: 50, type: 'flat', minOrder: 100 },
-          FIRSTFARM: { value: 10, type: 'percent', minOrder: 100 },
-          GHATKESAR100: { value: 100, type: 'flat', minOrder: 250 },
-          WELCOME20: { value: 20, type: 'percent', minOrder: 150 },
-        };
-
-        const hc = hardcodedCoupons[cleanCouponCode];
-        if (hc && subtotal >= hc.minOrder) {
-          couponDiscount = hc.type === 'flat' ? hc.value : Math.round((subtotal * hc.value) / 100);
-          couponDiscount = Math.min(couponDiscount, subtotal);
-          validatedCouponCode = cleanCouponCode;
         }
       }
     }

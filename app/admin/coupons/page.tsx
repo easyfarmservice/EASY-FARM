@@ -66,7 +66,7 @@ export default function AdminCouponsPage() {
       const supabase = createClient();
       const { data } = await supabase.from('coupons').select('*').order('created_at', { ascending: false });
 
-      if (data && data.length > 0) {
+      if (data) {
         setCoupons(
           data.map((c: any) => ({
             id: c.id,

@@ -57,8 +57,8 @@ export function BasketShowcase({ baskets }: BasketShowcaseProps) {
     
     // Automatically attach included vegetables if available
     const rawItems = b.items || [];
-    const fixed = rawItems.filter((it: any) => it.is_fixed !== false && it.is_default !== false).slice(0, 5);
-    const includedPayload = (fixed.length > 0 ? fixed : rawItems.slice(0, 5)).map((it: any) => ({
+    const fixed = rawItems.filter((it: any) => it.is_fixed !== false && it.is_default !== false && !it.is_optional);
+    const includedPayload = (fixed.length > 0 ? fixed : rawItems).map((it: any) => ({
       productId: it.product_id || it.product?.id,
       productName: it.product?.name || it.product_name || 'Seasonal Vegetable',
       quantity: it.quantity || 1,
@@ -97,10 +97,10 @@ export function BasketShowcase({ baskets }: BasketShowcaseProps) {
             const allItems = b.items || [];
             const fixedItems = isCustom
               ? allItems.slice(0, 5)
-              : allItems.filter((it: any) => it.is_fixed !== false && it.is_default !== false).slice(0, 5);
+              : allItems.filter((it: any) => it.is_fixed !== false && it.is_default !== false && !it.is_optional);
             const swapItems = isCustom
               ? []
-              : allItems.filter((it: any) => it.is_fixed === false || it.is_default === false).slice(0, 3);
+              : allItems.filter((it: any) => it.is_fixed === false || it.is_default === false || it.is_optional).slice(0, 3);
 
             const boxImage = isCustom
               ? (b.image_url && !b.image_url.includes('hero-vegetables') ? b.image_url : '/images/custom-box-veggies.jpg')
@@ -210,7 +210,7 @@ export function BasketShowcase({ baskets }: BasketShowcaseProps) {
                           <div className="flex items-center justify-between text-xs font-bold text-emerald-950">
                             <span className="uppercase tracking-wider text-[11px] flex items-center gap-1.5">
                               <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
-                              5 Curated Seasonal Items
+                              {fixedItems.length || 5} Curated Seasonal Items
                             </span>
                             <span className="bg-emerald-200/80 text-emerald-900 px-2 py-0.5 rounded-full font-black text-[10px]">
                               Included

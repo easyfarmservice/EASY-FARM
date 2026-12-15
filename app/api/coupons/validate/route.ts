@@ -9,65 +9,6 @@ const CouponPayloadSchema = z.object({
   customerEmail: z.string().optional().nullable().transform((val) => (val && val.includes('@') ? val.trim() : undefined)),
 });
 
-const HARDCODED_COUPONS: Record<string, { code: string; type: 'flat' | 'percent' | 'one_rupee'; value: number; minOrder: number; description: string }> = {
-  TEST1: {
-    code: 'TEST1',
-    type: 'one_rupee',
-    value: 1,
-    minOrder: 0,
-    description: '🎉 Live Testing Coupon: Order total set to ₹1.00',
-  },
-  EASY1: {
-    code: 'EASY1',
-    type: 'one_rupee',
-    value: 1,
-    minOrder: 0,
-    description: '🎉 Live Testing Coupon: Order total set to ₹1.00',
-  },
-  RUPEE1: {
-    code: 'RUPEE1',
-    type: 'one_rupee',
-    value: 1,
-    minOrder: 0,
-    description: '🎉 Live Testing Coupon: Order total set to ₹1.00',
-  },
-  ONE: {
-    code: 'ONE',
-    type: 'one_rupee',
-    value: 1,
-    minOrder: 0,
-    description: '🎉 Live Testing Coupon: Order total set to ₹1.00',
-  },
-  EASY50: {
-    code: 'EASY50',
-    type: 'flat',
-    value: 50,
-    minOrder: 100,
-    description: 'Flat ₹50 off on orders above ₹100',
-  },
-  FIRSTFARM: {
-    code: 'FIRSTFARM',
-    type: 'percent',
-    value: 10,
-    minOrder: 100,
-    description: '10% off on your first Easy Farm weekly basket',
-  },
-  GHATKESAR100: {
-    code: 'GHATKESAR100',
-    type: 'flat',
-    value: 100,
-    minOrder: 250,
-    description: 'Flat ₹100 off on Premium Box or orders above ₹250',
-  },
-  WELCOME20: {
-    code: 'WELCOME20',
-    type: 'percent',
-    value: 20,
-    minOrder: 150,
-    description: '20% welcome discount for Ghatkesar & Pocharam, Hyderabad (Active) residents',
-  },
-};
-
 export async function POST(req: NextRequest) {
   // 1. Rate Limiting to prevent brute-forcing coupon codes
   const rateCheck = checkRateLimit(req, 20, 60);
@@ -156,46 +97,19 @@ export async function POST(req: NextRequest) {
           description: `${dbCoupon.type === 'flat' ? `₹${dbCoupon.value}` : `${dbCoupon.value}%`} discount applied!`,
         });
       }
-    } catch {
-      // Fallback
-    }
 
-    // 2. Built-in launch coupons
-    const matched = HARDCODED_COUPONS[cleanCode];
-
-    if (!matched) {
+      // Coupon not found or inactive/deleted in Admin Panel
       return NextResponse.json({
         valid: false,
-        message: 'Invalid coupon code. Try EASY50, FIRSTFARM, or GHATKESAR100.',
+        message: `Coupon '${cleanCode}' is invalid, inactive, or has been removed.`,
       });
+    } catch (dbErr) {
+      console.error('Supabase coupon lookup error:', dbErr);
+      return NextResponse.json(
+        { valid: false, message: 'Unable to verify coupon right now. Please try again.' },
+        { status: 500 }
+      );
     }
-
-    if (orderSubtotal < matched.minOrder) {
-      return NextResponse.json({
-        valid: false,
-        message: `Coupon '${matched.code}' requires a minimum order of ₹${matched.minOrder}`,
-      });
-    }
-
-    let discount = 0;
-    if (matched.type === 'one_rupee') {
-      discount = Math.max(0, orderSubtotal - 1);
-    } else if (matched.type === 'flat') {
-      discount = matched.value;
-    } else {
-      discount = Math.round((orderSubtotal * matched.value) / 100);
-    }
-
-    discount = Math.min(discount, orderSubtotal);
-
-    return NextResponse.json({
-      valid: true,
-      code: matched.code,
-      discount_amount: discount,
-      discount_type: matched.type,
-      discount_value: matched.value,
-      description: matched.description,
-    });
   } catch (err: any) {
     console.error('Coupon validation error:', err);
     return NextResponse.json({ valid: false, message: 'Failed to validate coupon' }, { status: 500 });

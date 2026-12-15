@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { X, ArrowLeft, ArrowRight, Plus, Minus, ShoppingBag, Trash2 } from 'lucide-react';
@@ -16,11 +16,63 @@ interface ReviewBasketDrawerProps {
 
 export function ReviewBasketDrawer({ isOpen, onClose }: ReviewBasketDrawerProps) {
   const { items, updateQuantity, updateCustomizedBasket, removeFromCart, subtotal, totalItems } = useCart();
+  const [deliveryFee, setDeliveryFee] = useState(0);
+  const [serverSubtotal, setServerSubtotal] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!isOpen || items.length === 0) {
+      setDeliveryFee(0);
+      setServerSubtotal(null);
+      return;
+    }
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch('/api/checkout/calculate', {
+          method: 'POST',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            items: items.map((i) => ({
+              basketId: i.basket.id,
+              quantity: i.quantity,
+              customPrice: i.basket.price,
+              compareAtPrice: i.basket.compare_at_price,
+              customizedItems: i.customizedItems,
+            })),
+          }),
+        });
+        const data = await res.json();
+        if (cancelled) return;
+        if (typeof data.deliveryFee === 'number') {
+          setDeliveryFee(data.deliveryFee);
+        } else {
+          const settingsRes = await fetch('/api/checkout/calculate', { cache: 'no-store' });
+          const settingsData = await settingsRes.json();
+          if (!cancelled && typeof settingsData.deliveryFee === 'number') {
+            setDeliveryFee(settingsData.deliveryFee);
+          }
+        }
+        if (data.valid && typeof data.subtotal === 'number') {
+          setServerSubtotal(data.subtotal);
+        } else {
+          setServerSubtotal(null);
+        }
+      } catch {
+        // Keep current fee state if network fails temporarily
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, items]);
 
   if (!isOpen) return null;
 
-  const deliveryFee = subtotal >= 300 || subtotal === 0 ? 0 : 20;
-  const grandTotal = subtotal + deliveryFee;
+  const effectiveSubtotal = serverSubtotal ?? subtotal;
+  const grandTotal = effectiveSubtotal + deliveryFee;
 
   const customBoxWithFewerThan4Items = items.find((cartItem) => {
     const b = cartItem.basket || {};
@@ -232,7 +284,7 @@ export function ReviewBasketDrawer({ isOpen, onClose }: ReviewBasketDrawerProps)
             <div className="space-y-1.5 text-xs text-slate-600">
               <div className="flex justify-between">
                 <span>Subtotal</span>
-                <span className="font-black text-slate-900">₹{subtotal}</span>
+                <span className="font-black text-slate-900">₹{effectiveSubtotal}</span>
               </div>
               <div className="flex justify-between">
                 <span>Delivery Fee (Sunday Doorstep)</span>
